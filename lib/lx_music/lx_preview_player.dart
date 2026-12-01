@@ -20,6 +20,7 @@ import 'package:eclogae/ui/widgets/custom_widgets.dart';
 
 import 'lx_audio_sniffer.dart';
 import 'lx_bridge_service.dart';
+import 'lx_comment_page.dart';
 import 'lx_download_manager.dart';
 import 'lx_download_resolver.dart';
 import 'lx_models.dart';
@@ -445,6 +446,7 @@ class LxPreviewPlayer {
             action(Broken.document_download, '下载歌曲', () => triggerDownload(track)),
             action(Broken.slider_horizontal, '选择音质下载', () => triggerDownload(track, forceDialog: true)),
             action(Broken.document_text, '查看完整歌词与详情', () => _showLyrics(track)),
+            action(Broken.messages_2, '查看评论', () => LxCommentPage.openForLxTrack(track)),
             action(Broken.close_circle, '退出在线试听', Player.inst.clearQueue),
           ],
         ),
@@ -459,6 +461,7 @@ class LxPreviewPlayer {
 
   Future<void> _showLyrics(LxTrack track) => LxLyricsSheet.show(
     track: track,
+    onShowComments: () => LxCommentPage.openForLxTrack(track),
     onDownload: () => triggerDownload(track),
     onChooseQualityDownload: () => triggerDownload(track, forceDialog: true),
   );

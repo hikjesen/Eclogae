@@ -16,6 +16,8 @@ import 'package:eclogae/core/icon_fonts/broken_icons.dart';
 import 'package:eclogae/core/ntheme.dart';
 import 'package:eclogae/core/translations/language.dart';
 import 'package:eclogae/core/utils.dart';
+import 'package:eclogae/lx_music/lx_bridge_service.dart';
+import 'package:eclogae/lx_music/lx_comment_page.dart';
 import 'package:eclogae/packages/lyrics_lrc_parsed_view.dart';
 import 'package:eclogae/packages/miniplayer.dart';
 import 'package:eclogae/packages/miniplayer_base.dart';
@@ -353,6 +355,16 @@ class _PlayerActionsRow extends StatelessWidget {
               ),
             ),
           ),
+          if (LxBridgeService.isSupported)
+            Obx((context) {
+              final item = Player.inst.currentItem.valueR;
+              if (item is! Selectable) return const SizedBox.shrink();
+              return MPCustomIconButton(
+                tooltipCallback: () => '评论',
+                icon: const NIcon(Broken.messages_2, size: 20.0, color: NColors.onSecondaryContainer),
+                onPressed: () => LxCommentPage.openForTrack(item.track),
+              );
+            }),
         ],
       ),
     );

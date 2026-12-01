@@ -40,6 +40,8 @@ import 'package:eclogae/core/ntheme.dart';
 import 'package:eclogae/core/themes.dart';
 import 'package:eclogae/core/translations/language.dart';
 import 'package:eclogae/core/utils.dart';
+import 'package:eclogae/lx_music/lx_bridge_service.dart';
+import 'package:eclogae/lx_music/lx_comment_page.dart';
 import 'package:eclogae/main.dart';
 import 'package:eclogae/packages/three_arched_circle.dart';
 import 'package:eclogae/ui/dialogs/add_to_playlist_dialog.dart';
@@ -93,6 +95,15 @@ Future<void> showGeneralPopupDialog(
   Folder? folder,
 }) async {
   final isSingle = tracks.length == 1;
+  final showComments =
+      LxBridgeService.isSupported &&
+      isSingle &&
+      !comingFromPlaylistMenu &&
+      albumToAddFrom == null &&
+      artistToAddFrom == null &&
+      smartPlaylistWrapper == null &&
+      queue == null &&
+      folder == null;
   final chaptersCount = isSingle ? tracks.first.toTrackExtOrNull()?.chapters?.length ?? 0 : 0;
   forceSingleArtwork ??= isSingle;
 
@@ -915,6 +926,15 @@ Future<void> showGeneralPopupDialog(
         double horizontalMargin = Dimensions.calculateDialogHorizontalMargin(context, 34.0);
         final unavailableBorderColor = hasNoTracks ? colorDelightened : Colors.red;
 
+        final commentsListTile = showComments
+            ? SmallListTile(
+                title: '查看评论',
+                icon: Broken.messages_2,
+                color: colorDelightened,
+                compact: true,
+                onTap: () => LxCommentPage.openForTrack(tracks.first),
+              )
+            : null;
         final openInYtViewWidget = availableYoutubeIDs.isNotEmpty
             ? SmallListTile(
                 color: colorDelightened,
@@ -1210,6 +1230,7 @@ Future<void> showGeneralPopupDialog(
                                   ),
                               ],
                               ?openInYtViewWidget,
+                              ?commentsListTile,
                               ?removeFromPlaylistListTile,
                               ?playlistUtilsRow,
                               ?smartPlaylistUtilsRow,
@@ -1579,6 +1600,7 @@ Future<void> showGeneralPopupDialog(
                               ?advancedStuffListTile,
 
                               ?openInYtViewWidget,
+                              ?commentsListTile,
 
                               ?removeQueueTile,
 

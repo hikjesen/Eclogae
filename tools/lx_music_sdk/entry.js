@@ -1,21 +1,26 @@
 import './runtime.js'
 import kwSearch from 'lx/musicSdk/kw/musicSearch.js'
+import kwComment from 'lx/musicSdk/kw/comment.js'
 import kwLyric from 'lx/musicSdk/kw/lyric.js'
 import kwPic from 'lx/musicSdk/kw/pic.js'
 import kwTipSearch from 'lx/musicSdk/kw/tipSearch.js'
 import kwSongList from 'lx/musicSdk/kw/songList.js'
 import kgSearch from 'lx/musicSdk/kg/musicSearch.js'
+import kgComment from 'lx/musicSdk/kg/comment.js'
 import kgLyric from 'lx/musicSdk/kg/lyric.js'
 import kgPic from 'lx/musicSdk/kg/pic.js'
 import kgSongList from 'lx/musicSdk/kg/songList.js'
 import txSearch from 'lx/musicSdk/tx/musicSearch.js'
+import txComment from 'lx/musicSdk/tx/comment.js'
 import txLyric from 'lx/musicSdk/tx/lyric.js'
 import txSongList from 'lx/musicSdk/tx/songList.js'
 import wySearch from 'lx/musicSdk/wy/musicSearch.js'
+import wyComment from 'lx/musicSdk/wy/comment.js'
 import wyLyric from 'lx/musicSdk/wy/lyric.js'
 import wyMusicInfo from 'lx/musicSdk/wy/musicInfo.js'
 import wySongList from 'lx/musicSdk/wy/songList.js'
 import mgSearch from 'lx/musicSdk/mg/musicSearch.js'
+import mgComment from 'lx/musicSdk/mg/comment.js'
 import mgLyric from 'lx/musicSdk/mg/lyric.js'
 import mgPic from 'lx/musicSdk/mg/pic.js'
 import mgSongList from 'lx/musicSdk/mg/songList.js'
@@ -33,12 +38,31 @@ const wyPic = {
   },
 }
 const platforms = new Map([
-  ['kw', { musicSearch: kwSearch, lyric: kwLyric, pic: kwPic, songList: kwSongList }],
-  ['kg', { musicSearch: kgSearch, lyric: kgLyric, pic: kgPic, songList: kgSongList }],
-  ['tx', { musicSearch: txSearch, lyric: txLyric, pic: txPic, songList: txSongList }],
-  ['wy', { musicSearch: wySearch, lyric: { getLyric: ({ songmid }) => wyLyric(songmid) }, pic: wyPic, songList: wySongList }],
-  ['mg', { musicSearch: mgSearch, lyric: mgLyric, pic: mgPic, songList: mgSongList }],
+  ['kw', { musicSearch: kwSearch, lyric: kwLyric, pic: kwPic, songList: kwSongList, comment: kwComment }],
+  ['kg', { musicSearch: kgSearch, lyric: kgLyric, pic: kgPic, songList: kgSongList, comment: kgComment }],
+  ['tx', { musicSearch: txSearch, lyric: txLyric, pic: txPic, songList: txSongList, comment: txComment }],
+  ['wy', { musicSearch: wySearch, lyric: { getLyric: ({ songmid }) => wyLyric(songmid) }, pic: wyPic, songList: wySongList, comment: wyComment }],
+  ['mg', { musicSearch: mgSearch, lyric: mgLyric, pic: mgPic, songList: mgSongList, comment: mgComment }],
 ])
+
+function commentUrl(value) {
+  const url = typeof value === 'string' ? value.trim() : ''
+  return url.startsWith('//') ? `https:${url}` : url
+}
+
+function normalizeComments(list) {
+  return list.map(item => ({
+    id: String(item.id ?? ''),
+    text: String(item.text ?? ''),
+    timeStr: String(item.timeStr ?? ''),
+    location: String(item.location ?? ''),
+    userName: String(item.userName ?? ''),
+    avatar: commentUrl(item.avatar),
+    likedCount: item.likedCount == null ? null : Number(item.likedCount),
+    images: (item.images ?? []).map(commentUrl).filter(Boolean),
+    reply: normalizeComments(item.reply ?? []),
+  }))
+}
 
 async function invoke(method, params) {
   if (method === 'tipSearch') {
@@ -51,6 +75,19 @@ async function invoke(method, params) {
   if (!sdk) throw new Error(`Unsupported source: ${params?.source}`)
 
   switch (method) {
+    case 'getComment':
+    case 'getHotComment': {
+      const { musicInfo, page = 1, limit = 20 } = params
+      const result = await sdk.comment[method](musicInfo, page, limit)
+      return {
+        source: params.source,
+        comments: normalizeComments(result.comments),
+        total: Number(result.total) || 0,
+        page,
+        limit,
+        maxPage: result.maxPage,
+      }
+    }
     case 'search': {
       const { keyword } = params
       const page = params.page ?? 1

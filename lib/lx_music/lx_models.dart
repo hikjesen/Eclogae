@@ -1,5 +1,7 @@
 import 'package:eclogae/class/track.dart';
 
+import 'lx_preview_player.dart';
+
 enum LxPlatform {
   kw('酷我'),
   kg('酷狗'),
@@ -106,6 +108,102 @@ class LxSearchResult {
   final int page;
   final int limit;
   final int allPage;
+}
+
+class LxComment {
+  const LxComment({
+    required this.id,
+    required this.text,
+    required this.userName,
+    this.avatar,
+    required this.timeStr,
+    required this.location,
+    this.likedCount,
+    this.images = const <String>[],
+    this.replies = const <LxComment>[],
+  });
+
+  factory LxComment.fromJson(Map<String, dynamic> json) {
+    final avatar = (json['avatar'] as String? ?? '').trim();
+    return LxComment(
+      id: json['id'] as String,
+      text: json['text'] as String,
+      userName: json['userName'] as String,
+      avatar: avatar.isEmpty ? null : avatar,
+      timeStr: json['timeStr'] as String,
+      location: json['location'] as String,
+      likedCount: (json['likedCount'] as num?)?.toInt(),
+      images: List<String>.unmodifiable(json['images'] as List<dynamic>),
+      replies: List<LxComment>.unmodifiable((json['reply'] as List<dynamic>).map((item) => LxComment.fromJson(item as Map<String, dynamic>))),
+    );
+  }
+
+  final String id;
+  final String text;
+  final String userName;
+  final String? avatar;
+  final String timeStr;
+  final String location;
+  final int? likedCount;
+  final List<String> images;
+  final List<LxComment> replies;
+}
+
+class LxCommentResult {
+  LxCommentResult.fromJson(Map<String, dynamic> json, this.source)
+    : comments = List<LxComment>.unmodifiable((json['comments'] as List<dynamic>).map((item) => LxComment.fromJson(item as Map<String, dynamic>))),
+      total = (json['total'] as num).toInt(),
+      page = (json['page'] as num).toInt(),
+      limit = (json['limit'] as num).toInt(),
+      maxPage = (json['maxPage'] as num).toInt();
+
+  final LxPlatform source;
+  final List<LxComment> comments;
+  final int total;
+  final int page;
+  final int limit;
+  final int maxPage;
+
+  bool get hasMore => comments.isNotEmpty && page < maxPage;
+}
+
+class LxCommentTarget {
+  const LxCommentTarget({required this.title, required this.artist, required this.album, required this.durationMs, this.localPath, this.originTrack});
+
+  factory LxCommentTarget.fromLxTrack(LxTrack track) =>
+      LxCommentTarget(title: track.name, artist: track.singer, album: track.albumName, durationMs: track.durationMs, originTrack: track);
+
+  factory LxCommentTarget.fromTrack(Track track) {
+    if (LxPreviewPlayer.isPreviewPath(track.path)) {
+      final origin = LxPreviewPlayer.inst.trackForPath(track.path);
+      if (origin != null) return LxCommentTarget.fromLxTrack(origin);
+    }
+    final ext = track.toTrackExt();
+    return LxCommentTarget(title: ext.title, artist: ext.displayArtist(), album: ext.originalAlbum, durationMs: ext.durationMS, localPath: track.path);
+  }
+
+  final String title;
+  final String artist;
+  final String album;
+  final int durationMs;
+  final String? localPath;
+  final LxTrack? originTrack;
+
+  bool get isLocal => originTrack == null;
+
+  String get storageKey {
+    if (originTrack != null) return 'lx:${originTrack!.uniqueKey}';
+    if (localPath?.isNotEmpty == true) return 'local:$localPath';
+    return 'meta:${title.trim().toLowerCase()}|${artist.trim().toLowerCase()}';
+  }
+
+  String get searchQuery => [title.trim(), artist.trim()].where((part) => part.isNotEmpty).join(' ');
+
+  bool isSameSongAs(LxCommentTarget other) {
+    if (!isLocal && !other.isLocal) return originTrack!.uniqueKey == other.originTrack!.uniqueKey;
+    if (isLocal && other.isLocal && localPath?.isNotEmpty == true && other.localPath?.isNotEmpty == true) return localPath == other.localPath;
+    return title.trim().toLowerCase() == other.title.trim().toLowerCase() && artist.trim().toLowerCase() == other.artist.trim().toLowerCase();
+  }
 }
 
 class LxSonglist {

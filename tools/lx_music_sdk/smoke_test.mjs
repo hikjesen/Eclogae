@@ -415,6 +415,170 @@ assert.equal(miguDetailRequests, 1)
 assert.equal(miguInfoRequests, 2)
 console.log('Fixtures passed (keyword suggestions and songlist search and detail on all five sources).')
 
+const commentNow = Date.UTC(2025, 0, 10, 12)
+const oldTime = '2024-03-04 05:06:07'
+const avatar = '//example.com/avatar'
+const image = '//example.com/photo'
+const kwComment = {
+  id: 7, msg: 'Kuwo', u_name: 'Listener', u_pic: avatar, like_num: '0',
+  time: commentNow / 1000 - 59, mpic: encodeURIComponent(image),
+  child_comments: [{ id: 8, msg: 'Reply', time: commentNow / 1000 - 60 }],
+}
+const kgComment = {
+  id: 7, content: 'A &amp; B', addtime: oldTime, images: [{ url: image }, { url: ' ' }, {}],
+}
+const txNew = {
+  rootcommentid: 7, commentid: 7, rootcommentcontent: '[em]e400822[/em]',
+  time: commentNow / 1000 - 3600, middlecommentcontent: [],
+}
+const txHot = {
+  SeqNo: 7, CmId: 8, Content: '[em]e400824[/em]', Pic: image,
+  SubComments: [{ SeqNo: 8, CmId: 9, Content: 'Reply', PraiseNum: 3 }],
+}
+const wyComment = {
+  commentId: 7, content: '[大笑]', user: { nickname: 'Listener' }, time: String(commentNow - 3600000),
+  ipLocation: { location: '上海' }, beReplied: [{ content: '[爱心]', user: { nickname: 'Parent' } }],
+}
+const mgComment = {
+  commentId: 7, commentInfo: 'Migu', commentTime: oldTime, user: { nickName: 'Listener' },
+  opNumItem: { thumbNum: '4' },
+}
+const mgReply = { replyId: 8, replyInfo: 'Reply', replyTime: oldTime, user: { smallIcon: avatar } }
+const blankComment = {
+  id: '7', text: '', timeStr: '', location: '', userName: '', avatar: '', likedCount: null, images: [], reply: [],
+}
+const kwExpected = {
+  ...blankComment, text: 'Kuwo', timeStr: '刚刚', userName: 'Listener', avatar: 'https:' + avatar, likedCount: 0,
+  images: ['https:' + image], reply: [{ ...blankComment, id: '8', text: 'Reply', timeStr: '1分钟前' }],
+}
+const kgExpected = { ...blankComment, text: 'A & B', timeStr: oldTime, images: ['https:' + image] }
+const wyExpected = {
+  ...blankComment, text: '❤️', userName: 'Parent',
+  reply: [{ ...blankComment, text: '😃', userName: 'Listener', timeStr: '1小时前', location: '上海' }],
+}
+const mgExpected = { ...blankComment, text: 'Migu', timeStr: oldTime, userName: 'Listener', likedCount: 4 }
+const commentCases = [
+  ['kw', { songmid: 12 }, kwExpected, kwExpected],
+  ['kg', { hash: 'test-hash' }, kgExpected, kgExpected],
+  ['tx', { songmid: 'qq-mid' },
+    { ...blankComment, id: '7_7', text: '😀', timeStr: '1小时前' },
+    { ...blankComment, id: '7_8', text: '😂', images: ['https:' + image],
+      reply: [{ ...blankComment, id: 'sub_8_9', text: 'Reply', likedCount: 3 }] }],
+  ['wy', { songmid: 12 }, wyExpected, wyExpected],
+  ['mg', { songmid: 'mg-copyright', copyrightId: 'mg-copyright' }, mgExpected,
+    { ...mgExpected, reply: [{ ...blankComment, id: '8', text: 'Reply', timeStr: oldTime, avatar: 'https:' + avatar }] }],
+]
+
+for (const [source, musicInfo, newest, hot] of commentCases) {
+  let empty = false
+  let qqLookups = 0
+  const total = () => empty ? 0 : 45
+  const list = item => empty ? null : [item]
+  const comments = createRuntime((url, options) => {
+    const { hostname, pathname, searchParams } = new URL(url)
+    let body
+    switch (hostname) {
+      case 'ncomment.kuwo.cn': {
+        const latest = searchParams.get('type') === 'get_comment'
+        assert.equal(searchParams.get('type'), latest ? 'get_comment' : 'get_rec_comment')
+        assert.equal(searchParams.get('sid'), '12')
+        assert.equal(searchParams.get('count'), latest ? '20' : '2')
+        assert.equal(searchParams.get('start'), latest ? '0' : '2')
+        body = latest ? { comments: list(kwComment), comments_counts: String(total()) }
+          : { hot_comments: list(kwComment), hot_comments_counts: String(total()) }
+        body.code = '200'
+        break
+      }
+      case 'm.comment.service.kugou.com': {
+        const latest = pathname.endsWith('/newest')
+        assert.equal(pathname, latest ? '/r/v1/rank/newest' : '/r/v1/rank/topliked')
+        assert.equal(searchParams.get('extdata'), 'test-hash')
+        assert.equal(searchParams.get('p'), latest ? '1' : '2')
+        assert.equal(searchParams.get('pagesize'), latest ? '20' : '2')
+        assert.match(searchParams.get('signature'), /^[0-9a-f]{32}$/i)
+        body = { err_code: 0, count: total(), list: list(kgComment) }
+        break
+      }
+      case 'c.y.qq.com': {
+        assert.ok(pathname.endsWith('/fcg_global_comment_h5.fcg'))
+        const form = new URLSearchParams(options.body)
+        assert.deepEqual(['topid', 'pagenum', 'pagesize'].map(key => form.get(key)), ['12', '0', '20'])
+        body = { code: 0, comment: { commenttotal: total(), commentlist: list(txNew) } }
+        break
+      }
+      case 'u.y.qq.com': {
+        const { method, param } = JSON.parse(options.body).req
+        if (method === 'get_song_detail_yqq') {
+          qqLookups++
+          assert.equal(param.song_mid, 'qq-mid')
+          if (qqLookups === 1) throw new Error('QQ lookup offline')
+          body = { code: 0, req: { code: 0, data: { track_info: {
+            id: 12, interval: 60, singer: [], file: { media_mid: 'qq-media', size_128mp3: 0, size_320mp3: 0, size_flac: 0, size_hires: 0 },
+          } } } }
+          break
+        }
+        assert.equal(method, 'GetHotCommentList')
+        assert.deepEqual([param.BizId, param.PageNum, param.PageSize], ['12', 1, 2])
+        body = { code: 0, req: { code: 0, data: { CommentList: { Total: total(), Comments: list(txHot) } } } }
+        break
+      }
+      case 'music.163.com':
+        assert.match(new URLSearchParams(options.body).get('encSecKey'), /^[0-9a-f]{256}$/)
+        if (pathname === '/weapi/comment/resource/comments/get') {
+          body = { code: 200, data: { cursor: 'next', comments: list(wyComment), totalCount: total() } }
+        } else {
+          assert.equal(pathname, '/weapi/v1/resource/hotcomments/R_SO_4_12')
+          body = { code: 200, hotComments: list(wyComment), total: total() }
+        }
+        break
+      case 'c.musicapp.migu.cn':
+        assert.equal(options.body, 'resourceId=mg-copyright')
+        body = { code: '000000', resource: [{ songId: '12', length: '00:59' }] }
+        break
+      case 'app.c.nf.migu.cn': {
+        assert.equal(pathname, '/MIGUM3.0/user/comment/stack/v1.0')
+        assert.equal(searchParams.get('resourceId'), '12')
+        const latest = searchParams.get('queryType') === '1'
+        assert.equal(searchParams.get('pageSize'), latest ? '20' : '2')
+        if (latest) {
+          assert.equal(searchParams.get('commentId'), empty ? '7' : '')
+          body = { code: '000000', data: { comments: list(mgComment), commentNums: String(total()) } }
+        } else {
+          assert.equal(searchParams.get('queryType'), '2')
+          assert.equal(searchParams.get('hotCommentStart'), '2')
+          body = { code: '000000', data: { hotComments: list({ ...mgComment, replyComments: [mgReply] }), cfgHotCount: String(total()) } }
+        }
+        break
+      }
+      default:
+        throw new Error(`Unexpected comment fixture request to ${url}`)
+    }
+    return { statusCode: 200, body }
+  })
+  // Node accepts space-separated timestamps. Reject them here to exercise the QuickJS path.
+  vm.runInContext(`Date = class extends Date {
+    static now() { return ${commentNow} }
+    constructor(...args) {
+      super(...(typeof args[0] === 'string' && args[0].includes(' ') ? [NaN] : args))
+    }
+  }`, comments.context)
+  const params = { source, musicInfo }
+  if (source === 'tx') assert.match((await comments.rpc('getComment', params)).error, /QQ lookup offline/)
+  for (empty of [false, true]) {
+    const page = source === 'mg' && empty ? 2 : 1
+    const responses = await Promise.all([
+      comments.rpc('getComment', page === 1 ? params : { ...params, page }),
+      comments.rpc('getHotComment', { ...params, page: 2, limit: 2 }),
+    ])
+    assert.deepEqual(responses.map(resultOf), [
+      { source, comments: empty ? [] : [newest], total: total(), page, limit: 20, maxPage: empty ? 1 : 3 },
+      { source, comments: empty ? [] : [hot], total: total(), page: 2, limit: 2, maxPage: empty ? 1 : 23 },
+    ])
+  }
+  if (source === 'tx') assert.equal(qqLookups, 2)
+}
+console.log('Fixtures passed (latest and hot comments on all five sources, including empty lists and pagination).')
+
 const live = createRuntime(async (url, { method, headers, body, timeout, binary }, signal) => {
   const response = await fetch(url, {
     method, headers, body, signal: AbortSignal.any([signal, AbortSignal.timeout(timeout)]),

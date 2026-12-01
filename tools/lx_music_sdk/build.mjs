@@ -20,6 +20,33 @@ const licenses = await Promise.all([
 const pakoSource = await readFile(resolve(here, 'node_modules/pako/dist/pako.esm.mjs'), 'utf8')
 const zlibNotice = pakoSource.match(/^\/\/ \(C\) 1995-2013[^\r\n]*(?:\r?\n\/\/[^\r\n]*)*/m)[0].replace(/\r\n/g, '\n')
 const sourceEdits = {
+  'musicSdk/tx/comment.js': [
+    ['promises.set(promise)', 'promises.set(songmid, promise)'],
+    [`    const info = await promise
+    songIdMap.set(songmid, info.songId)
+    promises.delete(songmid)
+    return info.songId`, `    try {
+      const info = await promise
+      songIdMap.set(songmid, info.songId)
+      return info.songId
+    } finally {
+      promises.delete(songmid)
+    }`],
+    ['filterNewComment(comment.commentlist)', 'filterNewComment(comment.commentlist || [])'],
+    ['filterHotComment(comment.Comments)', 'filterHotComment(comment.Comments || [])'],
+    ['if (item.middlecommentcontent)', 'if (item.middlecommentcontent?.length)'],
+  ],
+  'musicSdk/wy/comment.js': [['return rawList.map', 'return (rawList || []).map']],
+  'musicSdk/kg/comment.js': [
+    ['new Date(item.addtime)', "new Date(typeof item.addtime === 'string' ? item.addtime.replace(' ', 'T') : item.addtime)"],
+    ['item.like.likenum', 'item.like?.likenum'],
+  ],
+  'musicSdk/mg/comment.js': [
+    ['return rawList.map', 'return (rawList || []).map'],
+    ['item.replyComments.map', '(item.replyComments || []).map'],
+    ['new Date(item.commentTime)', "new Date(typeof item.commentTime === 'string' ? item.commentTime.replace(' ', 'T') : item.commentTime)"],
+    ['new Date(c.replyTime)', "new Date(typeof c.replyTime === 'string' ? c.replyTime.replace(' ', 'T') : c.replyTime)"],
+  ],
   // The bridge forwards request headers from options.headers and decodes JSON responses.
   'musicSdk/kw/tipSearch.js': [["Referer: 'http://www.kuwo.cn/',", "headers: { Referer: 'http://www.kuwo.cn/' },"]],
   'musicSdk/kw/util.js': [['\nexport const objStr2JSON = str => {', "\nexport const objStr2JSON = str => {\n  if (typeof str !== 'string') return str"]],
@@ -146,7 +173,7 @@ const result = await build({
   write: false,
 })
 
-const excluded = /[/\\]musicSdk[/\\](?:(?:bd|xm)[/\\]|.*[/\\](?:leaderboard|comment|hotSearch|singer)\.js$|(?!kw[/\\]album\.js$).*[/\\]album\.js$|api-source\.js$)/
+const excluded = /[/\\]musicSdk[/\\](?:(?:bd|xm)[/\\]|.*[/\\](?:leaderboard|hotSearch|singer)\.js$|(?!kw[/\\]album\.js$).*[/\\]album\.js$|api-source\.js$)/
 const extra = Object.keys(result.metafile.inputs).filter(path => excluded.test(path))
 if (extra.length) throw new Error(`Unexpected LX Music modules: ${extra.join(', ')}`)
 

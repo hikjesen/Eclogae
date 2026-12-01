@@ -24,6 +24,7 @@ class LxTrackTile extends StatelessWidget {
     required this.onDownload,
     required this.onChooseQualityDownload,
     required this.onShowDetails,
+    this.onShowComments,
     required this.onToggleMultiSelect,
     required this.onToggleSelected,
     this.onLongPressSelect,
@@ -43,6 +44,7 @@ class LxTrackTile extends StatelessWidget {
   final VoidCallback onDownload;
   final VoidCallback onChooseQualityDownload;
   final VoidCallback onShowDetails;
+  final VoidCallback? onShowComments;
   final VoidCallback onToggleMultiSelect;
   final VoidCallback onToggleSelected;
   final VoidCallback? onLongPressSelect;
@@ -58,6 +60,7 @@ class LxTrackTile extends StatelessWidget {
     final artistAlbum = [track.singer, track.albumName].where((part) => part.isNotEmpty).join(' · ');
     final progress = activeTask != null && activeTask.stage == LxDownloadStage.downloading ? activeTask.progress : null;
     final openDownloads = onOpenDownloads;
+    final showComments = onShowComments;
 
     return Semantics(
       selected: multiSelect ? selected : null,
@@ -176,6 +179,7 @@ class LxTrackTile extends StatelessWidget {
                       NamidaPopupItem(icon: Broken.document_download, title: '下载', hasDividerAbove: true, onTap: onDownload),
                       NamidaPopupItem(icon: Broken.slider_horizontal, title: '选择音质下载', onTap: onChooseQualityDownload),
                       NamidaPopupItem(icon: Broken.message_text, title: '查看歌词与详情', onTap: onShowDetails),
+                      if (showComments != null) NamidaPopupItem(icon: Broken.messages_2, title: '查看评论', onTap: showComments),
                       NamidaPopupItem(icon: Broken.tick_square, title: '多选批量下载', onTap: onToggleMultiSelect),
                       if (activeTask != null && openDownloads != null)
                         NamidaPopupItem(icon: Broken.document_download, title: '查看下载', onTap: openDownloads),

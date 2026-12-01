@@ -21,6 +21,7 @@ class LxLyricsSheet extends StatefulWidget {
     required this.onDownload,
     required this.onChooseQualityDownload,
     required this.onPlay,
+    this.onShowComments,
   });
 
   static Future<void> show({
@@ -29,6 +30,7 @@ class LxLyricsSheet extends StatefulWidget {
     required VoidCallback onDownload,
     required VoidCallback onChooseQualityDownload,
     void Function(Track track)? onPlay,
+    VoidCallback? onShowComments,
   }) async {
     final action = await NamidaNavigator.inst.showSheet<VoidCallback>(
       isScrollControlled: true,
@@ -39,6 +41,7 @@ class LxLyricsSheet extends StatefulWidget {
         onDownload: onDownload,
         onChooseQualityDownload: onChooseQualityDownload,
         onPlay: playableTrack != null && onPlay != null ? () => onPlay(playableTrack) : null,
+        onShowComments: onShowComments,
       ),
     );
     action?.call();
@@ -48,6 +51,7 @@ class LxLyricsSheet extends StatefulWidget {
   final VoidCallback onDownload;
   final VoidCallback onChooseQualityDownload;
   final VoidCallback? onPlay;
+  final VoidCallback? onShowComments;
 
   @override
   State<LxLyricsSheet> createState() => _LxLyricsSheetState();
@@ -179,6 +183,7 @@ class _LxLyricsSheetState extends State<LxLyricsSheet> {
     final track = widget.track;
     final artistAlbum = [track.singer, track.albumName].where((part) => part.isNotEmpty).join(' · ');
     final play = widget.onPlay;
+    final comments = widget.onShowComments;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -232,6 +237,7 @@ class _LxLyricsSheetState extends State<LxLyricsSheet> {
             NamidaButton(text: '下载', icon: Broken.document_download, dense: true, onTap: () => Navigator.of(context).pop(widget.onDownload)),
             NamidaButton(text: '选择音质', icon: Broken.slider_horizontal, dense: true, onTap: () => Navigator.of(context).pop(widget.onChooseQualityDownload)),
             if (play != null) NamidaButton(text: '立即播放', icon: Broken.play, dense: true, onTap: () => Navigator.of(context).pop(play)),
+            if (comments != null) NamidaButton(text: '评论', icon: Broken.messages_2, dense: true, onTap: () => Navigator.of(context).pop(comments)),
           ],
         ),
         const NamidaContainerDivider(margin: EdgeInsets.symmetric(vertical: 8)),

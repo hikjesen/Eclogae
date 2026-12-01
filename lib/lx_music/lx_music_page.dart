@@ -14,6 +14,7 @@ import 'package:eclogae/core/utils.dart';
 import 'package:eclogae/ui/widgets/custom_widgets.dart';
 
 import 'lx_bridge_service.dart';
+import 'lx_comment_page.dart';
 import 'lx_download_manager.dart';
 import 'lx_models.dart';
 import 'lx_preview_player.dart';
@@ -620,7 +621,9 @@ class _SearchSectionState extends State<_SearchSection> {
             onDownload: download,
             onChooseQualityDownload: chooseQuality,
             onPlay: _playTrack,
+            onShowComments: () => LxCommentPage.openForLxTrack(track),
           ),
+          onShowComments: () => LxCommentPage.openForLxTrack(track),
           onToggleMultiSelect: _toggleMultiSelect,
           onToggleSelected: () => setState(() {
             final key = track.uniqueKey;

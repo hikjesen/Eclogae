@@ -1,0 +1,179 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
+import 'package:uuid/uuid.dart';
+
+import 'lx_bridge_service.dart';
+import 'lx_models.dart';
+
+class LxCommentMatchStore {
+  LxCommentMatchStore._();
+
+  static final inst = LxCommentMatchStore._();
+  static const _maxManualMatches = 200;
+  static const _maxCandidates = 40;
+  static final _artistSeparators = RegExp(r'[\s,，、/&＆;+；|·]+');
+  static final _versions = RegExp(r'\b(?:remix|dj|live|cover)\b');
+
+  final _candidates = <String, List<LxTrack>>{};
+  var _manualMatches = <String, Map<String, dynamic>>{};
+  var _lastLocalPlatform = LxPlatform.wy;
+  late File _file;
+  Future<void>? _loading;
+  Future<void> _writes = Future<void>.value();
+
+  Future<void> ensureLoaded() => _loading ??= _load();
+
+  Future<void> _load() async {
+    try {
+      final dir = await getApplicationSupportDirectory();
+      _file = File(p.join(dir.path, 'lx_music', 'comment_matches.json'));
+      if (!await _file.exists()) return;
+      final json = jsonDecode(await _file.readAsString()) as Map<String, dynamic>;
+      final platform = LxPlatform.values.byName(json['lastLocalPlatform'] as String);
+      final matches = <String, Map<String, dynamic>>{};
+      for (final entry in (json['manualMatches'] as Map<String, dynamic>).entries) {
+        _remember(matches, entry.key, entry.value as Map<String, dynamic>, _maxManualMatches);
+      }
+      _manualMatches = matches;
+      _lastLocalPlatform = platform;
+    } catch (_) {
+      _loading = null;
+      rethrow;
+    }
+  }
+
+  LxPlatform get lastLocalPlatform => _lastLocalPlatform;
+
+  LxPlatform defaultPlatformFor(LxCommentTarget target) => target.originTrack?.source ?? lastLocalPlatform;
+
+  Future<void> setLastLocalPlatform(LxPlatform platform) => _write(platform: platform);
+
+  static String _key(LxCommentTarget target, LxPlatform platform) => '${target.storageKey}::${platform.code}';
+
+  static T? _readRecent<T extends Object>(Map<String, T> entries, String key) {
+    final value = entries.remove(key);
+    if (value != null) entries[key] = value;
+    return value;
+  }
+
+  static void _remember<T>(Map<String, T> entries, String key, T value, int limit) {
+    entries.remove(key);
+    entries[key] = value;
+    if (entries.length > limit) entries.remove(entries.keys.first);
+  }
+
+  LxTrack? savedManualMatch(LxCommentTarget target, LxPlatform platform) {
+    final info = _readRecent(_manualMatches, _key(target, platform));
+    return info == null ? null : LxTrack.fromMusicInfo(platform, info);
+  }
+
+  Future<({LxTrack? match, List<LxTrack> candidates, bool isManual, bool isExactOrigin})> resolveTrack(
+    LxCommentTarget target,
+    LxPlatform platform, {
+    bool forceSearch = false,
+  }) async {
+    final key = _key(target, platform);
+    if (!forceSearch) {
+      final origin = target.originTrack;
+      if (origin != null && origin.source == platform) return (match: origin, candidates: [origin], isManual: false, isExactOrigin: true);
+      await ensureLoaded();
+      final saved = savedManualMatch(target, platform);
+      if (saved != null) return (match: saved, candidates: _readRecent(_candidates, key) ?? [saved], isManual: true, isExactOrigin: false);
+    }
+
+    if (target.searchQuery.isEmpty) {
+      return (match: null, candidates: const <LxTrack>[], isManual: false, isExactOrigin: false);
+    }
+    final bridge = LxBridgeService.inst;
+    var result = await bridge.search(platform: platform, keyword: target.searchQuery, page: 1, limit: 10);
+    final title = target.title.trim();
+    if (result.tracks.isEmpty && target.artist.trim().isNotEmpty && title.isNotEmpty) {
+      result = await bridge.search(platform: platform, keyword: title, page: 1, limit: 10);
+    }
+    _remember(_candidates, key, result.tracks, _maxCandidates);
+    return (match: _bestMatch(target, result.tracks), candidates: result.tracks, isManual: false, isExactOrigin: false);
+  }
+
+  static LxTrack? _bestMatch(LxCommentTarget target, List<LxTrack> tracks) {
+    final title = target.title.trim().toLowerCase();
+    final artists = target.artist.toLowerCase().split(_artistSeparators).where((token) => token.isNotEmpty).toSet();
+    final versions = _versions.allMatches(title).map((match) => match[0]).toSet();
+    LxTrack? best;
+    var bestScore = double.negativeInfinity;
+    for (final track in tracks) {
+      final name = track.name.trim().toLowerCase();
+      var score = 0.0;
+      if (title.isNotEmpty && name.isNotEmpty) {
+        if (title == name) {
+          score += 6;
+        } else if (name.contains(title) || title.contains(name)) {
+          score += 3;
+        }
+      }
+      if (artists.isNotEmpty) {
+        final overlap = track.singer.toLowerCase().split(_artistSeparators).toSet().intersection(artists);
+        score += 3 * overlap.length / artists.length;
+      }
+      final duration = track.durationMs;
+      if (target.durationMs > 0 && duration > 0) score += (1.0 - (duration - target.durationMs).abs() / 10000).clamp(0.0, 1.0);
+      if (_versions.allMatches(name).any((match) => !versions.contains(match[0]))) score -= 0.5;
+      if (score > bestScore) {
+        best = track;
+        bestScore = score;
+      }
+    }
+    return best;
+  }
+
+  Future<List<LxTrack>> fetchCandidates(LxCommentTarget target, LxPlatform platform, {String? customKeyword}) async {
+    final key = _key(target, platform);
+    final keyword = customKeyword?.trim() ?? '';
+    if (keyword.isEmpty) {
+      final cached = _readRecent(_candidates, key);
+      if (cached != null && cached.isNotEmpty) return cached;
+    }
+    final result = await LxBridgeService.inst.search(platform: platform, keyword: keyword.isEmpty ? target.searchQuery : keyword, page: 1, limit: 15);
+    if (keyword.isEmpty) _remember(_candidates, key, result.tracks, _maxCandidates);
+    return result.tracks;
+  }
+
+  Future<void> saveManualMatch(LxCommentTarget target, LxTrack selected) =>
+      _write(edit: (matches) => _remember(matches, _key(target, selected.source), selected.rawMusicInfo, _maxManualMatches));
+
+  Future<void> clearManualMatch(LxCommentTarget target, LxPlatform platform) => _write(edit: (matches) => matches.remove(_key(target, platform)));
+
+  Future<void> _write({LxPlatform? platform, void Function(Map<String, Map<String, dynamic>>)? edit}) async {
+    final previous = _writes;
+    final done = Completer<void>();
+    _writes = done.future;
+    try {
+      await previous;
+      await ensureLoaded();
+      final nextPlatform = platform ?? lastLocalPlatform;
+      final matches = Map.of(_manualMatches);
+      edit?.call(matches);
+      final content = jsonEncode({'lastLocalPlatform': nextPlatform.code, 'manualMatches': matches});
+      await _writeAtomically(content);
+      _lastLocalPlatform = nextPlatform;
+      _manualMatches = matches;
+    } finally {
+      done.complete();
+    }
+  }
+
+  Future<void> _writeAtomically(String content) async {
+    await _file.parent.create(recursive: true);
+    final staging = File('${_file.path}.${const Uuid().v4()}.tmp');
+    try {
+      await staging.writeAsString(content, flush: true);
+      await staging.rename(_file.path);
+    } on FileSystemException {
+      if (await staging.exists()) await staging.delete();
+      rethrow;
+    }
+  }
+}

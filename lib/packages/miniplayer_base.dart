@@ -45,6 +45,8 @@ import 'package:eclogae/core/namida_converter_ext.dart';
 import 'package:eclogae/core/ntheme.dart';
 import 'package:eclogae/core/translations/language.dart';
 import 'package:eclogae/core/utils.dart';
+import 'package:eclogae/lx_music/lx_bridge_service.dart';
+import 'package:eclogae/lx_music/lx_comment_page.dart';
 import 'package:eclogae/packages/focused_menu.dart';
 import 'package:eclogae/packages/lyrics_lrc_parsed_view.dart';
 import 'package:eclogae/packages/miniplayer_raw.dart';
@@ -607,6 +609,22 @@ class _NamidaMiniPlayerBaseState<E, S> extends State<NamidaMiniPlayerBase<E, S>>
             ),
           ),
         ),
+        if (LxBridgeService.isSupported)
+          ObxO(
+            rx: Player.inst.currentItem,
+            builder: (context, currentItem) {
+              if (currentItem is! Selectable) return const SizedBox.shrink();
+              return MPCustomIconButton(
+                tooltipCallback: () => '评论',
+                sizeRaw: 19.0,
+                icon: const NIcon(Broken.messages_2, size: 19.0, color: NColors.onSecondaryContainer),
+                onPressed: () {
+                  final item = _getcurrentItem;
+                  if (item is Selectable) LxCommentPage.openForTrack(item.track);
+                },
+              );
+            },
+          ),
         MPCustomIconButton(
           tooltipCallback: () => lang.queue,
           onPressed: MiniPlayerController.inst.snapToQueue,

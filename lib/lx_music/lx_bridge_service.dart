@@ -336,6 +336,18 @@ class LxBridgeService {
     return LxLyricResult.fromJson(result);
   });
 
+  Future<LxCommentResult> fetchHotComments({required LxTrack track, int page = 1, int limit = 20}) =>
+      _runStage(_Engine.musicSdk, '拉取热门评论', () async {
+        final result = await _rpc('getHotComment', {'source': track.source.code, 'musicInfo': track.rawMusicInfo, 'page': page, 'limit': limit});
+        return LxCommentResult.fromJson(result, track.source);
+      });
+
+  Future<LxCommentResult> fetchNewComments({required LxTrack track, int page = 1, int limit = 20}) =>
+      _runStage(_Engine.musicSdk, '拉取最新评论', () async {
+        final result = await _rpc('getComment', {'source': track.source.code, 'musicInfo': track.rawMusicInfo, 'page': page, 'limit': limit});
+        return LxCommentResult.fromJson(result, track.source);
+      });
+
   Future<String?> fetchPic({required LxTrack track}) => _runStage(_Engine.musicSdk, '拉取封面', () async {
     final result = await _rpc('getPic', {'source': track.source.code, 'musicInfo': track.rawMusicInfo});
     return result['picUrl'] as String?;
