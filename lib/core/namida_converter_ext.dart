@@ -57,6 +57,7 @@ import 'package:eclogae/core/icon_fonts/broken_icons.dart';
 import 'package:eclogae/core/ntheme.dart';
 import 'package:eclogae/core/translations/language.dart';
 import 'package:eclogae/core/utils.dart';
+import 'package:eclogae/lx_music/lx_comment_page.dart';
 import 'package:eclogae/lx_music/lx_download_manager.dart';
 import 'package:eclogae/lx_music/lx_music_page.dart';
 import 'package:eclogae/lx_music/lx_settings_page.dart';
@@ -1895,7 +1896,14 @@ extension RouteUtils on NamidaRoute {
           duration: const Duration(milliseconds: 300),
           turns: shouldShowSettingsIcon ? 0.0 : 0.25,
           curve: Curves.easeOutQuart,
-          child: isLxRoute
+          child: this is LxCommentPage
+              ? NamidaAppBarIcon(
+                  icon: Broken.setting_2,
+                  tooltip: () => '评论区设置',
+                  onPressed: LxCommentPage.openActiveSettings,
+                  child: const NIcon(Broken.setting_2, color: NColors.secondary),
+                )
+              : isLxRoute
               ? NamidaAppBarIcon(
                   icon: Broken.setting_2,
                   tooltip: () => LxSettingsPage.title,

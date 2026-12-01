@@ -12,6 +12,7 @@ import 'package:eclogae/core/enums.dart';
 import 'package:eclogae/core/extensions.dart';
 import 'package:eclogae/core/namida_converter_ext.dart';
 import 'package:eclogae/core/utils.dart';
+import 'package:eclogae/lx_music/lx_comment_page.dart';
 import 'package:eclogae/youtube/class/youtube_id.dart';
 import 'package:eclogae/youtube/youtube_miniplayer.dart';
 
@@ -55,6 +56,7 @@ class Dimensions {
     final currentRoute = NamidaNavigator.inst.currentRouteR;
     final route = currentRoute?.route;
     if (_isSettingsRoute(route)) return false;
+    if (currentRoute is LxCommentPage) return false;
     final fab = settings.floatingActionButton.valueR;
     final shouldHide = ScrollSearchController.inst.isGlobalSearchMenuShown.valueR
         ? false

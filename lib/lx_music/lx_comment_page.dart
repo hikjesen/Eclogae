@@ -24,6 +24,10 @@ class LxCommentPage extends StatefulWidget with NamidaRouteWidget {
 
   final LxCommentTarget target;
 
+  static final _activeStates = <_LxCommentPageState>[];
+  static void openActiveSettings() => _activeStates.lastOrNull?._openSettingsDialog();
+  static void scrollActiveToTop() => _activeStates.lastOrNull?._scrollActiveToTop();
+
   static Future<void> openForLxTrack(LxTrack track) => LxCommentPage(target: LxCommentTarget.fromLxTrack(track)).navigate();
   static Future<void> openForTrack(Track track) => LxCommentPage(target: LxCommentTarget.fromTrack(track)).navigate();
 
@@ -41,6 +45,7 @@ class LxCommentPage extends StatefulWidget with NamidaRouteWidget {
 }
 
 class _CommentFeed {
+  late final controller = ScrollController(onDetach: (position) => offset = position.pixels);
   final items = <LxComment>[];
   final ids = <String>{};
   int page = 0;
@@ -51,15 +56,23 @@ class _CommentFeed {
   bool loadingMore = false;
   bool hasMore = false;
   bool loaded = false;
+  bool restoring = false;
+  bool scrollingToTop = false;
+  double offset = 0;
+  double? pendingOffset;
   String? error;
+
+  void dispose() => controller.dispose();
 }
 
 class _LxCommentPageState extends State<LxCommentPage> with SingleTickerProviderStateMixin {
   static const _platforms = [LxPlatform.wy, LxPlatform.tx, LxPlatform.kg, LxPlatform.kw, LxPlatform.mg];
-  static const _labels = ['热门评论', '最新评论'];
+  static const _labels = ['热门', '最新'];
 
   final _store = LxCommentMatchStore.inst;
   late final TabController _tabs;
+  int _selectedIndex = 0;
+  late Future<void> _resolution;
   late LxCommentTarget _target = widget.target;
   LxPlatform? _platform;
   LxTrack? _match;
@@ -67,7 +80,7 @@ class _LxCommentPageState extends State<LxCommentPage> with SingleTickerProvider
   bool _isManual = false;
   String? _matchError;
   int _generation = 0;
-  List<_CommentFeed> _feeds = [_CommentFeed(), _CommentFeed()];
+  List<_CommentFeed> _feeds = <_CommentFeed>[];
 
   bool get _isExactOrigin => _platform != null && _target.originTrack?.source == _platform;
   bool _isCurrent(int generation) => mounted && generation == _generation;
@@ -75,32 +88,154 @@ class _LxCommentPageState extends State<LxCommentPage> with SingleTickerProvider
   @override
   void initState() {
     super.initState();
+    LxCommentPage._activeStates.add(this);
     _tabs = TabController(length: 2, vsync: this)..addListener(_onTabChanged);
-    _resolve(_target, notify: false);
+    _resolution = _resolve(_target, notify: false);
   }
 
   @override
   void dispose() {
+    LxCommentPage._activeStates.remove(this);
+    _disposeFeeds();
     _tabs.dispose();
     super.dispose();
   }
 
   void _onTabChanged() {
     final index = _tabs.index;
+    if (_selectedIndex == index) return;
+    setState(() => _selectedIndex = index);
+    final track = _match;
+    if (track == null) return;
+    unawaited(_store.saveTab(track, index));
+    _initializeFeed(track, index);
+  }
+
+  void _cacheFeed(LxTrack track, int index, _CommentFeed feed) {
+    if (!feed.loaded) return;
+    _store.cacheFeed(track, index, LxCommentCachedFeed(items: feed.items, page: feed.page, total: feed.total, hasMore: feed.hasMore, offset: feed.offset));
+  }
+
+  void _savePosition(LxTrack track, int index, _CommentFeed feed, double offset, {int? page}) {
+    feed.offset = offset;
+    _cacheFeed(track, index, feed);
+    unawaited(_store.saveScrollState(track, index, page: page ?? feed.page, offset: offset));
+  }
+
+  void _disposeFeeds() {
+    final track = _match;
+    for (var i = 0; i < _feeds.length; i++) {
+      final feed = _feeds[i];
+      if (track != null && feed.loaded && !feed.restoring && !feed.scrollingToTop) {
+        final offset = feed.controller.hasClients ? feed.controller.offset : feed.offset;
+        _savePosition(track, i, feed, offset, page: offset == 0 ? 1 : feed.page);
+      }
+      feed.dispose();
+    }
+  }
+
+  void _resetFeeds() {
+    _disposeFeeds();
+    _feeds = [_CommentFeed(), _CommentFeed()];
+  }
+
+  void _restoreTab(LxTrack track) {
+    final index = _store.savedTab(track) == 1 ? 1 : 0;
+    if (_tabs.index == index) {
+      _initializeFeed(track, index);
+    } else {
+      _tabs.index = index;
+    }
+  }
+
+  Future<void> _initializeFeed(LxTrack track, int index) async {
     final feed = _feeds[index];
-    if (_match != null && !feed.loaded && !feed.loading && feed.error == null) _loadPage(index, 1);
+    if (feed.loaded || feed.loading) return;
+    final cached = _store.cachedFeed(track, index);
+    if (cached != null) {
+      setState(() {
+        feed.items.addAll(cached.items);
+        feed.ids.addAll(cached.items.map((comment) => comment.id).where((id) => id.isNotEmpty));
+        feed.page = cached.page;
+        feed.total = cached.total;
+        feed.hasMore = cached.hasMore;
+        feed.loaded = true;
+        feed.offset = cached.offset;
+        if (cached.offset > 0) {
+          feed.restoring = true;
+          feed.pendingOffset = cached.offset;
+        }
+      });
+      return;
+    }
+    final generation = _generation;
+    final saved = _store.savedScrollState(track, index);
+    feed.restoring = saved != null && saved.offset > 0;
+    await _loadPage(index, 1);
+    if (saved == null) return;
+    while (_isCurrent(generation) && feed.restoring && feed.error == null && feed.hasMore && feed.page < saved.page.clamp(1, 10)) {
+      final nextPage = feed.page + 1;
+      await _loadPage(index, nextPage);
+      if (feed.page < nextPage) break;
+    }
+    if (!_isCurrent(generation) || !feed.restoring) return;
+    if (!feed.loaded) {
+      feed.restoring = false;
+      return;
+    }
+    setState(() => feed.pendingOffset = saved.offset);
+  }
+
+  void _restoreAfterLayout(LxTrack track, int index, _CommentFeed feed, double offset) {
+    final generation = _generation;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!_isCurrent(generation) || !feed.restoring || !feed.controller.hasClients) return;
+      final position = feed.controller.position;
+      feed.offset = offset.clamp(0.0, position.maxScrollExtent).toDouble();
+      feed.controller.jumpTo(feed.offset);
+      feed.pendingOffset = null;
+      feed.restoring = false;
+      _cacheFeed(track, index, feed);
+    });
+  }
+
+  void _scrollActiveToTop() {
+    final track = _match;
+    if (track == null) return;
+    final index = _tabs.index;
+    final feed = _feeds[index];
+    if (feed.scrollingToTop) return;
+    feed.restoring = false;
+    feed.pendingOffset = null;
+    _savePosition(track, index, feed, 0, page: 1);
+    if (feed.controller.hasClients && feed.controller.offset > 0) {
+      feed.scrollingToTop = true;
+      unawaited(feed.controller.animateTo(0, duration: const Duration(milliseconds: 280), curve: Curves.easeOutCubic).whenComplete(() {
+        feed.scrollingToTop = false;
+      }));
+    }
+  }
+
+  Future<void> _refresh(LxTrack track, int index) {
+    final feed = _feeds[index];
+    feed.restoring = false;
+    feed.pendingOffset = null;
+    feed.offset = 0;
+    _store.clearCachedFeed(track, index);
+    unawaited(_store.saveScrollState(track, index, page: 1, offset: 0));
+    return _loadPage(index, 1);
   }
 
   Future<void> _resolve(LxCommentTarget target, {LxPlatform? platform, bool notify = true}) async {
     final generation = ++_generation;
     void resetState() {
+      _resetFeeds();
       _target = target;
       _platform = platform;
       _resolving = true;
       _isManual = false;
       _matchError = null;
       _match = null;
-      _feeds = [_CommentFeed(), _CommentFeed()];
     }
 
     if (notify) {
@@ -122,10 +257,7 @@ class _LxCommentPageState extends State<LxCommentPage> with SingleTickerProvider
         _match = result.match;
         _isManual = result.isManual;
       });
-      if (result.match != null) {
-        _loadPage(0, 1);
-        if (_tabs.index == 1) _loadPage(1, 1);
-      }
+      if (result.match case final track?) _restoreTab(track);
     } catch (error) {
       if (!_isCurrent(generation)) return;
       setState(() {
@@ -146,7 +278,7 @@ class _LxCommentPageState extends State<LxCommentPage> with SingleTickerProvider
   void _switchPlatform(LxPlatform platform) {
     if (platform == _platform) return;
     if (_target.isLocal) unawaited(_rememberPlatform(platform));
-    _resolve(_target, platform: platform);
+    _resolution = _resolve(_target, platform: platform);
   }
 
   Future<void> _pickMatch() async {
@@ -163,23 +295,24 @@ class _LxCommentPageState extends State<LxCommentPage> with SingleTickerProvider
         onSaved: (track) => selected = track,
       ),
     );
-    if (selected == null || !_isCurrent(generation)) return;
+    final track = selected;
+    if (track == null || !_isCurrent(generation)) return;
     setState(() {
       _generation++;
-      _match = selected;
+      _resetFeeds();
+      _match = track;
       _isManual = true;
+      _resolving = false;
       _matchError = null;
-      _feeds = [_CommentFeed(), _CommentFeed()];
     });
-    _loadPage(0, 1);
-    if (_tabs.index == 1) _loadPage(1, 1);
+    _restoreTab(track);
   }
 
   Future<void> _loadPage(int index, int page) async {
     final track = _match;
     final feed = _feeds[index];
     final first = page == 1;
-    if (track == null || feed.loading || (!first && (!feed.hasMore || feed.loadingMore))) return;
+    if (track == null || (!first && (feed.loading || !feed.hasMore || feed.loadingMore))) return;
     final generation = _generation;
     final request = ++feed.request;
     setState(() {
@@ -204,11 +337,12 @@ class _LxCommentPageState extends State<LxCommentPage> with SingleTickerProvider
         feed.loading = false;
         feed.loadingMore = false;
       });
+      if (!feed.restoring) _cacheFeed(track, index, feed);
     } catch (error) {
       if (!_isCurrent(generation) || request != feed.request) return;
       setState(() {
         feed.failedPage = page;
-        feed.error = '获取${_labels[index]}失败：$error';
+        feed.error = '获取${_labels[index]}评论失败：$error';
         feed.loading = false;
         feed.loadingMore = false;
       });
@@ -229,129 +363,194 @@ class _LxCommentPageState extends State<LxCommentPage> with SingleTickerProvider
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _buildHeader(),
-          _buildPlatforms(),
-          if (!_isExactOrigin) _buildMatchStatus(),
-          _buildTabs(context),
-          Expanded(child: TabBarView(controller: _tabs, children: [for (var i = 0; i < _labels.length; i++) _buildFeed(i)])),
+          _buildNowPlayingBanner(),
+          Expanded(
+            child: _match == null
+                ? _buildMatchState()
+                : TabBarView(
+                    key: PageStorageKey(_generation),
+                    controller: _tabs,
+                    children: [for (var i = 0; i < _labels.length; i++) Builder(builder: (_) => _buildFeed(i))],
+                  ),
+          ),
         ],
       ),
     ),
   );
 
-  Widget _buildHeader() => NContainer(
-    margin: const EdgeInsets.fromLTRB(12, 8, 12, 4),
-    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-    decoration: (colors) => BoxDecoration(color: colors.cardTheme, borderRadius: BorderRadius.circular(14.0.multipliedRadius)),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        NamidaText(_target.title, style: NText.medium, maxLines: 1, overflow: TextOverflow.ellipsis),
-        if (_target.artist.isNotEmpty) NamidaText(_target.artist, style: NText.small, maxLines: 1, overflow: TextOverflow.ellipsis),
-        Obx((context) {
-          final item = Player.inst.currentItem.valueR;
-          if (item is! Selectable) return const SizedBox.shrink();
-          final next = LxCommentTarget.fromTrack(item.track);
-          if (_target.isSameSongAs(next)) return const SizedBox.shrink();
-          return NamidaInkWell(
-            onTap: () => _resolve(next),
-            padding: const EdgeInsets.symmetric(vertical: 6),
-            child: Row(
-              children: [
-                const NIcon(Broken.musicnote, size: 15, color: NColors.primary),
-                const SizedBox(width: 5),
-                const NamidaText('切到当前播放', style: NText.small, color: NColors.primary),
-                const SizedBox(width: 8),
-                Expanded(child: NamidaText(next.title, style: NText.small, maxLines: 1, overflow: TextOverflow.ellipsis)),
-              ],
-            ),
-          );
-        }),
-      ],
-    ),
-  );
-
-  Widget _buildPlatforms() => Padding(
-    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-    child: Row(
-      spacing: 4,
-      children: [
-        for (final platform in _platforms)
+  Widget _buildHeader() {
+    final platform = _platform;
+    final subtitle = _resolving
+        ? '正在匹配 ${platform?.label ?? ''}…'
+        : [if (_target.artist.isNotEmpty) _target.artist, if (platform != null) platform.label, if (_isManual) '已手动匹配'].join(' · ');
+    return NContainer(
+      margin: const EdgeInsets.fromLTRB(12, 6, 12, 6),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+      decoration: (colors) => BoxDecoration(color: colors.cardTheme, borderRadius: BorderRadius.circular(14.0.multipliedRadius)),
+      child: Row(
+        children: [
           Expanded(
-            child: Semantics(
-              button: true,
-              selected: platform == _platform,
-              child: NamidaInkWell(
-                borderRadius: 18,
-                bgColor: platform == _platform ? NColors.secondaryContainer : NColors.cardTheme,
-                padding: const EdgeInsets.symmetric(vertical: 7),
-                onTap: _platform == null ? null : () => _switchPlatform(platform),
-                child: Center(child: NamidaText(platform.label, style: NText.small, color: platform == _platform ? NColors.onSecondaryContainer : NColors.onSurface)),
+            child: NamidaInkWell(
+              onTap: _openSettingsDialog,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  NamidaText(_target.title, style: NText.medium, maxLines: 1, overflow: TextOverflow.ellipsis),
+                  NamidaText(subtitle, style: const NText(.small, size: .s11), color: const NColors(.onSurface, opacity: 0.68), maxLines: 1, overflow: TextOverflow.ellipsis),
+                ],
               ),
             ),
           ),
-      ],
-    ),
-  );
-
-  Widget _buildMatchStatus() {
-    final platform = _platform;
-    final match = _match;
-    final matchedLabel = match == null ? null : [match.name, match.singer].where((part) => part.isNotEmpty).join(' - ');
-    final status = _resolving
-        ? (platform == null ? '正在读取匹配设置…' : '正在匹配 ${platform.label} 曲目…')
-        : _matchError ?? (matchedLabel == null ? '未找到匹配曲目' : '匹配：$matchedLabel');
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
-      child: Row(
-        children: [
-          if (_resolving) const Padding(padding: EdgeInsetsDirectional.only(end: 8), child: _Spinner()),
-          Expanded(child: NamidaText(status, style: NText.small, maxLines: 2, overflow: TextOverflow.ellipsis)),
-          if (_isManual)
-            NContainer(
-              margin: const EdgeInsets.symmetric(horizontal: 4),
-              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
-              decoration: (colors) => BoxDecoration(color: colors.secondaryContainer, borderRadius: BorderRadius.circular(6.0.multipliedRadius)),
-              child: const NamidaText('已记忆', style: NText.small, color: NColors.onSecondaryContainer),
+          const SizedBox(width: 6),
+          NContainer(
+            padding: const EdgeInsets.all(2),
+            decoration: (colors) => BoxDecoration(color: colors.onSurface.withOpacityExt(0.06), borderRadius: BorderRadius.circular(20.0.multipliedRadius)),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (var i = 0; i < _labels.length; i++)
+                  _pill(
+                    label: _feeds[i].loaded ? '${_labels[i]} ${formatLxCommentCount(_feeds[i].total)}' : _labels[i],
+                    selected: _selectedIndex == i,
+                    onTap: _match == null ? null : () => _tabs.animateTo(i),
+                  ),
+              ],
             ),
-          if (!_resolving && platform != null) NamidaButton(text: match == null ? '手动搜索匹配' : '切换匹配', dense: true, onTap: _pickMatch),
-          if (!_resolving && match == null) NamidaButton(text: '重试', dense: true, onTap: () => _resolve(_target, platform: platform)),
+          ),
         ],
       ),
     );
   }
 
-  Widget _buildTabs(BuildContext context) {
-    final colors = NColorsData.of(context);
-    final radius = BorderRadius.circular(10.0.multipliedRadius);
-    return NContainer(
-      margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-      padding: const EdgeInsets.all(3),
-      decoration: (colors) => BoxDecoration(color: colors.cardTheme, borderRadius: BorderRadius.circular(12.0.multipliedRadius)),
-      child: TabBar(
-        controller: _tabs,
-        dividerHeight: 0,
-        labelColor: colors.primary,
-        unselectedLabelColor: colors.onSurface,
-        labelStyle: NText.small.of(context),
-        indicatorSize: TabBarIndicatorSize.tab,
-        indicator: BoxDecoration(color: colors.primary.withOpacityExt(0.16), borderRadius: radius),
-        splashBorderRadius: radius,
-        tabs: [
-          for (var i = 0; i < _labels.length; i++)
-            Tab(height: 36, text: _feeds[i].loaded ? '${_labels[i]} ${formatLxCommentCount(_feeds[i].total)}' : _labels[i]),
+  Widget _pill({required String label, required bool selected, required VoidCallback? onTap}) => Semantics(
+    button: true,
+    selected: selected,
+    child: NamidaInkWell(
+      borderRadius: 18,
+      bgColor: selected ? NColors.secondaryContainer : null,
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+      onTap: onTap,
+      child: NamidaText(label, style: const NText(.small, size: .s12), color: selected ? NColors.onSecondaryContainer : NColors.onSurface),
+    ),
+  );
+
+  Widget _buildNowPlayingBanner() => Obx((context) {
+    final item = Player.inst.currentItem.valueR;
+    if (item is! Selectable) return const SizedBox.shrink();
+    final next = LxCommentTarget.fromTrack(item.track);
+    if (_target.isSameSongAs(next)) return const SizedBox.shrink();
+    return NamidaInkWell(
+      onTap: () => _resolution = _resolve(next),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+      child: NamidaText('切到当前播放 · ${next.title}', style: NText.small, color: NColors.primary, maxLines: 1, overflow: TextOverflow.ellipsis),
+    );
+  });
+
+  Widget _buildMatchState() => Center(
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (_resolving) ...[
+            const _Spinner(),
+            const SizedBox(height: 8),
+            NamidaText('正在匹配 ${_platform?.label ?? ''} 曲目…', style: NText.small),
+          ] else ...[
+            NamidaText(_matchError ?? '未找到匹配曲目', style: NText.small, textAlign: TextAlign.center),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 6,
+              children: [
+                NamidaButton(text: '评论区设置', dense: true, onTap: _openSettingsDialog),
+                NamidaButton(text: '重试', dense: true, onTap: () => _resolution = _resolve(_target, platform: _platform)),
+              ],
+            ),
+          ],
         ],
+      ),
+    ),
+  );
+
+  void _openSettingsDialog() {
+    NamidaNavigator.inst.navigateDialog<void>(
+      dialog: CustomBlurryDialog(
+        title: '评论区设置',
+        normalTitleStyle: true,
+        icon: Broken.setting_2,
+        actions: [NamidaButton(text: '关闭', dense: true, onTap: () => NamidaNavigator.inst.closeDialog())],
+        child: FutureBuilder<void>(
+          future: _resolution,
+          builder: (context, _) {
+            final active = _platform;
+            final match = _match;
+            final matchedLabel = match == null ? '未找到匹配曲目' : [match.name, match.singer].where((part) => part.isNotEmpty).join(' - ');
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const NamidaText('评论平台', style: NText.medium),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    for (final platform in _platforms)
+                      _pill(
+                        label: platform.label,
+                        selected: platform == active,
+                        onTap: platform == active
+                            ? null
+                            : () {
+                                NamidaNavigator.inst.closeDialog();
+                                _switchPlatform(platform);
+                              },
+                      ),
+                  ],
+                ),
+                if (active != null) ...[
+                  const SizedBox(height: 16),
+                  const NamidaText('当前曲目匹配', style: NText.medium),
+                  const SizedBox(height: 6),
+                  NamidaText(
+                    _isExactOrigin
+                        ? '当前来源：原曲直连（${active.label}）'
+                        : _resolving
+                        ? '正在匹配 ${active.label} 曲目…'
+                        : '当前匹配：$matchedLabel${_isManual ? '（已记忆）' : ''}',
+                    style: NText.small,
+                  ),
+                  if (!_isExactOrigin) ...[
+                    const SizedBox(height: 8),
+                    NamidaButton(
+                      text: match == null ? '手动搜索匹配' : '切换匹配',
+                      dense: true,
+                      onTap: () async {
+                        await NamidaNavigator.inst.closeDialog();
+                        await _pickMatch();
+                      },
+                    ),
+                  ],
+                ],
+              ],
+            );
+          },
+        ),
       ),
     );
   }
 
   Widget _buildFeed(int index) {
-    if (_match == null) return const SizedBox.shrink();
+    final track = _match!;
     final feed = _feeds[index];
+    if (feed.pendingOffset case final offset?) _restoreAfterLayout(track, index, feed, offset);
     return RefreshIndicator(
-      onRefresh: () => _loadPage(index, 1),
+      onRefresh: () => _refresh(track, index),
       child: NotificationListener<ScrollNotification>(
         onNotification: (notification) {
-          if (notification.depth != 0 || feed.error != null || !feed.hasMore) return false;
+          if (notification.depth != 0 || feed.restoring || feed.scrollingToTop || feed != _feeds[index]) return false;
+          if (notification is ScrollEndNotification) _savePosition(track, index, feed, notification.metrics.pixels);
+          if (feed.error != null || !feed.hasMore) return false;
           final towardEnd = switch (notification) {
             ScrollUpdateNotification(:final scrollDelta) => (scrollDelta ?? 0) > 0,
             OverscrollNotification(:final overscroll) => overscroll > 0,
@@ -361,7 +560,8 @@ class _LxCommentPageState extends State<LxCommentPage> with SingleTickerProvider
           return false;
         },
         child: ListView.builder(
-          key: PageStorageKey((_generation, index)),
+          key: ValueKey((_generation, index)),
+          controller: feed.controller,
           primary: false,
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.fromLTRB(12, 0, 12, Dimensions.globalBottomPaddingTotal),
@@ -383,12 +583,12 @@ class _LxCommentPageState extends State<LxCommentPage> with SingleTickerProvider
       return Column(
         children: [
           NamidaText(error, style: NText.small, textAlign: TextAlign.center),
-          NamidaButton(text: '重试', dense: true, onTap: () => _loadPage(index, feed.failedPage)),
+          NamidaButton(text: '重试', dense: true, onTap: () => feed.failedPage == 1 ? _initializeFeed(_match!, index) : _loadPage(index, feed.failedPage)),
         ],
       );
     }
     if (feed.loading || feed.loadingMore || !feed.loaded) return const _Spinner();
-    if (feed.items.isEmpty) return NamidaText('暂无${_labels[index]}', style: NText.small);
+    if (feed.items.isEmpty) return NamidaText('暂无${_labels[index]}评论', style: NText.small);
     if (feed.hasMore) return NamidaButton(text: '加载更多', dense: true, onTap: () => _loadPage(index, feed.page + 1));
     return const NamidaText('已加载全部', style: NText.small, color: NColors(.onSurface, opacity: 0.68));
   }

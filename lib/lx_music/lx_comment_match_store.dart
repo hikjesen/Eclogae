@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -9,17 +10,45 @@ import 'package:uuid/uuid.dart';
 import 'lx_bridge_service.dart';
 import 'lx_models.dart';
 
+class LxCommentScrollState {
+  const LxCommentScrollState({required this.page, required this.offset});
+
+  final int page;
+  final double offset;
+}
+
+class LxCommentCachedFeed {
+  const LxCommentCachedFeed({
+    required this.items,
+    required this.page,
+    required this.total,
+    required this.hasMore,
+    required this.offset,
+  });
+
+  final List<LxComment> items;
+  final int page;
+  final int total;
+  final bool hasMore;
+  final double offset;
+}
+
 class LxCommentMatchStore {
   LxCommentMatchStore._();
 
   static final inst = LxCommentMatchStore._();
   static const _maxManualMatches = 200;
   static const _maxCandidates = 40;
+  static const _maxReadingEntries = 200;
+  static const _maxCachedFeeds = 12;
   static final _artistSeparators = RegExp(r'[\s,，、/&＆;+；|·]+');
   static final _versions = RegExp(r'\b(?:remix|dj|live|cover)\b');
 
   final _candidates = <String, List<LxTrack>>{};
+  final _feedCache = <String, LxCommentCachedFeed>{};
   var _manualMatches = <String, Map<String, dynamic>>{};
+  var _scrollStates = <String, LxCommentScrollState>{};
+  var _lastTabs = <String, int>{};
   var _lastLocalPlatform = LxPlatform.wy;
   late File _file;
   Future<void>? _loading;
@@ -38,6 +67,17 @@ class LxCommentMatchStore {
       for (final entry in (json['manualMatches'] as Map<String, dynamic>).entries) {
         _remember(matches, entry.key, entry.value as Map<String, dynamic>, _maxManualMatches);
       }
+      final scrollStates = <String, LxCommentScrollState>{};
+      for (final entry in (json['scrollStates'] as Map<String, dynamic>? ?? const <String, dynamic>{}).entries) {
+        final state = entry.value as Map<String, dynamic>;
+        _remember(scrollStates, entry.key, LxCommentScrollState(page: state['page'] as int, offset: (state['offset'] as num).toDouble()), _maxReadingEntries);
+      }
+      final lastTabs = <String, int>{};
+      for (final entry in (json['lastTabs'] as Map<String, dynamic>? ?? const <String, dynamic>{}).entries) {
+        _remember(lastTabs, entry.key, entry.value as int, _maxReadingEntries);
+      }
+      _scrollStates = scrollStates;
+      _lastTabs = lastTabs;
       _manualMatches = matches;
       _lastLocalPlatform = platform;
     } catch (_) {
@@ -50,9 +90,11 @@ class LxCommentMatchStore {
 
   LxPlatform defaultPlatformFor(LxCommentTarget target) => target.originTrack?.source ?? lastLocalPlatform;
 
-  Future<void> setLastLocalPlatform(LxPlatform platform) => _write(platform: platform);
+  Future<void> setLastLocalPlatform(LxPlatform platform) => _write(() => _persist(platform: platform));
 
   static String _key(LxCommentTarget target, LxPlatform platform) => '${target.storageKey}::${platform.code}';
+
+  static String _feedKey(LxTrack track, int tabIndex) => '${track.uniqueKey}::$tabIndex';
 
   static T? _readRecent<T extends Object>(Map<String, T> entries, String key) {
     final value = entries.remove(key);
@@ -70,6 +112,43 @@ class LxCommentMatchStore {
     final info = _readRecent(_manualMatches, _key(target, platform));
     return info == null ? null : LxTrack.fromMusicInfo(platform, info);
   }
+
+  int? savedTab(LxTrack track) => _readRecent(_lastTabs, track.uniqueKey);
+
+  Future<void> saveTab(LxTrack track, int tabIndex) => _write(() async {
+    final tab = tabIndex.clamp(0, 1);
+    if (savedTab(track) == tab) return;
+    final tabs = Map.of(_lastTabs);
+    _remember(tabs, track.uniqueKey, tab, _maxReadingEntries);
+    await _persist(lastTabs: tabs);
+  });
+
+  LxCommentScrollState? savedScrollState(LxTrack track, int tabIndex) => _readRecent(_scrollStates, _feedKey(track, tabIndex));
+
+  Future<void> saveScrollState(LxTrack track, int tabIndex, {required int page, required double offset}) => _write(() async {
+    final key = _feedKey(track, tabIndex);
+    final previous = _readRecent(_scrollStates, key);
+    final nextPage = math.max(1, page);
+    final nextOffset = math.max(0.0, offset);
+    if (nextPage == 1 && nextOffset == 0) {
+      if (previous == null) return;
+      await _persist(scrollStates: Map.of(_scrollStates)..remove(key));
+      return;
+    }
+    if (previous != null && previous.page == nextPage && (previous.offset - nextOffset).abs() < 2.0) return;
+    final states = Map.of(_scrollStates);
+    _remember(states, key, LxCommentScrollState(page: nextPage, offset: nextOffset), _maxReadingEntries);
+    await _persist(scrollStates: states);
+  });
+
+  LxCommentCachedFeed? cachedFeed(LxTrack track, int tabIndex) => _readRecent(_feedCache, _feedKey(track, tabIndex));
+
+  void cacheFeed(LxTrack track, int tabIndex, LxCommentCachedFeed feed) {
+    final snapshot = LxCommentCachedFeed(items: List.unmodifiable(feed.items), page: feed.page, total: feed.total, hasMore: feed.hasMore, offset: feed.offset);
+    _remember(_feedCache, _feedKey(track, tabIndex), snapshot, _maxCachedFeeds);
+  }
+
+  void clearCachedFeed(LxTrack track, int tabIndex) => _feedCache.remove(_feedKey(track, tabIndex));
 
   Future<({LxTrack? match, List<LxTrack> candidates, bool isManual, bool isExactOrigin})> resolveTrack(
     LxCommentTarget target,
@@ -141,28 +220,39 @@ class LxCommentMatchStore {
     return result.tracks;
   }
 
-  Future<void> saveManualMatch(LxCommentTarget target, LxTrack selected) =>
-      _write(edit: (matches) => _remember(matches, _key(target, selected.source), selected.rawMusicInfo, _maxManualMatches));
+  Future<void> saveManualMatch(LxCommentTarget target, LxTrack selected) => _write(() {
+    final matches = Map.of(_manualMatches);
+    _remember(matches, _key(target, selected.source), selected.rawMusicInfo, _maxManualMatches);
+    return _persist(matches: matches);
+  });
 
-  Future<void> clearManualMatch(LxCommentTarget target, LxPlatform platform) => _write(edit: (matches) => matches.remove(_key(target, platform)));
+  Future<void> clearManualMatch(LxCommentTarget target, LxPlatform platform) => _write(() => _persist(matches: Map.of(_manualMatches)..remove(_key(target, platform))));
 
-  Future<void> _write({LxPlatform? platform, void Function(Map<String, Map<String, dynamic>>)? edit}) async {
+  Future<void> _write(Future<void> Function() update) async {
     final previous = _writes;
     final done = Completer<void>();
     _writes = done.future;
     try {
       await previous;
       await ensureLoaded();
-      final nextPlatform = platform ?? lastLocalPlatform;
-      final matches = Map.of(_manualMatches);
-      edit?.call(matches);
-      final content = jsonEncode({'lastLocalPlatform': nextPlatform.code, 'manualMatches': matches});
-      await _writeAtomically(content);
-      _lastLocalPlatform = nextPlatform;
-      _manualMatches = matches;
+      await update();
     } finally {
       done.complete();
     }
+  }
+
+  Future<void> _persist({LxPlatform? platform, Map<String, Map<String, dynamic>>? matches, Map<String, LxCommentScrollState>? scrollStates, Map<String, int>? lastTabs}) async {
+    final content = jsonEncode({
+      'lastLocalPlatform': (platform ?? _lastLocalPlatform).code,
+      'manualMatches': matches ?? _manualMatches,
+      'scrollStates': (scrollStates ?? _scrollStates).map((key, state) => MapEntry(key, {'page': state.page, 'offset': state.offset})),
+      'lastTabs': lastTabs ?? _lastTabs,
+    });
+    await _writeAtomically(content);
+    if (platform != null) _lastLocalPlatform = platform;
+    if (matches != null) _manualMatches = matches;
+    if (scrollStates != null) _scrollStates = scrollStates;
+    if (lastTabs != null) _lastTabs = lastTabs;
   }
 
   Future<void> _writeAtomically(String content) async {

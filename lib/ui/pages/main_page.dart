@@ -32,6 +32,7 @@ import 'package:eclogae/core/themes.dart';
 import 'package:eclogae/core/translations/language.dart';
 import 'package:eclogae/core/utils.dart';
 import 'package:eclogae/lx_music/lx_app_bar_icon.dart';
+import 'package:eclogae/lx_music/lx_comment_page.dart';
 import 'package:eclogae/main_page_wrapper.dart';
 import 'package:eclogae/packages/searchbar_animation.dart';
 import 'package:eclogae/ui/dialogs/queue_insertion_dialogs.dart';
@@ -517,6 +518,15 @@ class __MainPageFABButtonState extends State<_MainPageFABButton> {
             icon: isSettingsSearchActive ? Broken.shield_slash : Broken.shield_search,
             text: isSettingsSearchActive ? null : lang.search,
             animateText: true,
+          );
+        }
+
+        final isCommentFab = NamidaNavigator.inst.currentRouteR is LxCommentPage;
+        if (isCommentFab) {
+          return NamidaFABButton(
+            tooltip: () => '回到顶端',
+            onTap: LxCommentPage.scrollActiveToTop,
+            icon: Broken.arrow_up_2,
           );
         }
 
