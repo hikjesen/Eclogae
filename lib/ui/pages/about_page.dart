@@ -225,19 +225,6 @@ class _AboutPageState extends State<AboutPage> {
                   onTap: () => AboutPage.showShortcutsDialog(context),
                 ),
               NamidaAboutListTile(
-                icon: Broken.archive_book,
-                title: lang.license,
-                subtitle: lang.licenseSubtitle,
-                onTap: () {
-                  showLicensePage(
-                    context: context,
-                    useRootNavigator: true,
-                    applicationName: 'Eclogae',
-                    applicationVersion: currentVersionText,
-                  );
-                },
-              ),
-              NamidaAboutListTile(
                 icon: Broken.cpu,
                 title: lang.appVersion,
                 subtitle: currentVersionText,

@@ -1,7 +1,7 @@
 name: eclogae
 description: Eclogae — Personal cross-platform music player with online library and native floating lyrics.
 publish_to: "none"
-version: 8.6.7+261120140
+version: 1.0.1+261120141
 
 environment:
   sdk: ">=3.13.7 <4.0.0"

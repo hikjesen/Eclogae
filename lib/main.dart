@@ -230,7 +230,7 @@ Future<bool> _mainAppInitialization() async {
     kStoragePaths.addAll(paths);
     AppDirs.INTERNAL_STORAGE = FileParts.joinPath(
       isWindowsPortable ? AppDirs.ROOT_DIR : paths[0],
-      'Namida',
+      'Eclogae',
     );
 
     _initErrorInterpreters();
