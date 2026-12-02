@@ -40,6 +40,7 @@ import 'package:eclogae/core/namida_converter_ext.dart';
 import 'package:eclogae/core/ntheme.dart';
 import 'package:eclogae/core/translations/language.dart';
 import 'package:eclogae/core/utils.dart';
+import 'package:eclogae/main.dart';
 import 'package:eclogae/ui/dialogs/clear_cache_dialog.dart';
 import 'package:eclogae/ui/dialogs/common_dialogs.dart';
 import 'package:eclogae/ui/dialogs/general_popup_dialog.dart';
@@ -337,7 +338,7 @@ class Player {
           case NotificationTapAction.openApp:
             break;
           case NotificationTapAction.openMiniplayer:
-            WidgetsBinding.instance.addPostFrameCallback(
+            Namida.afterAppFrame(
               (_) {
                 try {
                   MiniPlayerController.inst.snapToExpanded();
@@ -350,7 +351,7 @@ class Player {
             );
             break;
           case NotificationTapAction.openQueue:
-            WidgetsBinding.instance.addPostFrameCallback(
+            Namida.afterAppFrame(
               (_) {
                 try {
                   MiniPlayerController.inst.snapToQueue();

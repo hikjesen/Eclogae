@@ -19,11 +19,13 @@ import 'package:eclogae/core/ntheme.dart';
 import 'package:eclogae/core/translations/language.dart';
 import 'package:eclogae/core/utils.dart';
 import 'package:eclogae/ui/dialogs/setting_dialog_with_text_field.dart';
+import 'package:eclogae/ui/opening/opening_style.dart';
 import 'package:eclogae/ui/widgets/artwork.dart';
 import 'package:eclogae/ui/widgets/custom_widgets.dart';
 import 'package:eclogae/ui/widgets/jellyfish.dart';
 import 'package:eclogae/ui/widgets/library/track_tile.dart';
 import 'package:eclogae/ui/widgets/settings/effects_tiles.dart';
+import 'package:eclogae/ui/widgets/settings/opening_style_tile.dart';
 import 'package:eclogae/ui/widgets/settings_card.dart';
 
 class CustomizationSettings extends SettingSubpageProvider {
@@ -37,6 +39,13 @@ class CustomizationSettings extends SettingSubpageProvider {
 
   static final _sections = <List<SettingEntry>>[
     [
+      SettingCustom(
+        availability: NamidaFeaturesAvailablity.android,
+        title: () => lang.openingScene,
+        aliases: () => OpeningStyle.values.map(OpeningStyleTile.styleText).toList(),
+        keys: [settings.extra.openingStyle],
+        tile: (args) => OpeningStyleTile(bgColor: args.bgColor),
+      ),
       SettingCustom(
         title: () => lang.enableBlurEffect,
         keys: [settings.enableBlurEffect],

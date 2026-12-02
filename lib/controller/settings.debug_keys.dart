@@ -32,6 +32,7 @@ extension ExtraSettingsDebugKeys on _ExtraSettings {
     floatingArtworkEffect,
     tiltingCardsEffect,
     reduceAnimations,
+    openingStyle,
     jellysInvasion,
     jellysPalette,
     effectsSeasonAnnounced,
