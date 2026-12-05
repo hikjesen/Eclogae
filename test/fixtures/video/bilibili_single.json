@@ -1,0 +1,53 @@
+{
+  "_type": "video",
+  "id": "BV1GJ411x7h7",
+  "extractor": "BiliBili",
+  "extractor_key": "BiliBili",
+  "title": "【官方 MV】Never Gonna Give You Up - Rick Astley",
+  "uploader": "索尼音乐中国",
+  "duration": 212.393,
+  "thumbnail": "http://i1.hdslb.com/bfs/archive/5242750857121e05146d5d5b13a47a2a6dd36e98.jpg",
+  "webpage_url": "https://www.bilibili.com/video/BV1GJ411x7h7",
+  "original_url": "https://www.bilibili.com/video/BV1GJ411x7h7",
+  "thumbnails": [
+    {
+      "url": "http://i1.hdslb.com/bfs/archive/5242750857121e05146d5d5b13a47a2a6dd36e98.jpg",
+      "id": "0"
+    }
+  ],
+  "formats": [
+    {
+      "format_id": "30216",
+      "ext": "m4a",
+      "acodec": "mp4a.40.5",
+      "vcodec": "none",
+      "abr": 43.962,
+      "tbr": 43.962,
+      "filesize": null,
+      "filesize_approx": 1167152,
+      "protocol": "https"
+    },
+    {
+      "format_id": "30232",
+      "ext": "m4a",
+      "acodec": "mp4a.40.2",
+      "vcodec": "none",
+      "abr": 102.931,
+      "tbr": 102.931,
+      "filesize": null,
+      "filesize_approx": 2732727,
+      "protocol": "https"
+    },
+    {
+      "format_id": "30280",
+      "ext": "m4a",
+      "acodec": "mp4a.40.2",
+      "vcodec": "none",
+      "abr": 203.786,
+      "tbr": 203.786,
+      "filesize": null,
+      "filesize_approx": 5410339,
+      "protocol": "https"
+    }
+  ]
+}

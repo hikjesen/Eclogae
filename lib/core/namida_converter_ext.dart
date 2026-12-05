@@ -61,6 +61,7 @@ import 'package:eclogae/lx_music/lx_comment_page.dart';
 import 'package:eclogae/lx_music/lx_download_manager.dart';
 import 'package:eclogae/lx_music/lx_music_page.dart';
 import 'package:eclogae/lx_music/lx_settings_page.dart';
+import 'package:eclogae/lx_music/video/video_parse_page.dart';
 import 'package:eclogae/ui/dialogs/add_to_playlist_dialog.dart';
 import 'package:eclogae/ui/dialogs/common_dialogs.dart';
 import 'package:eclogae/ui/dialogs/edit_tags_dialog.dart';
@@ -1889,6 +1890,16 @@ extension RouteUtils on NamidaRoute {
       ),
 
       // if (kDebugMode) const SnackbarTestAppBarIcon(),
+
+      _getAnimatedCrossFade(
+        child: NamidaAppBarIcon(
+          icon: Broken.global,
+          tooltip: () => VideoParsePage.title,
+          onPressed: const VideoParsePage().navigate,
+          child: const NIcon(Broken.global, color: NColors.secondary),
+        ),
+        shouldShow: route == RouteType.YOUTUBE_HOME,
+      ),
 
       // -- Settings Icon
       _getAnimatedCrossFade(

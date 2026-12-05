@@ -22,6 +22,8 @@ import 'lx_bridge_service.dart';
 import 'lx_download_resolver.dart';
 import 'lx_models.dart';
 import 'lx_user_api_store.dart';
+import 'video/video_acquirer.dart';
+import 'video/video_contracts.dart';
 
 class LxDownloadManager {
   LxDownloadManager._();
@@ -40,7 +42,10 @@ class LxDownloadManager {
   final _store = LxUserApiStore();
   final _bridge = LxBridgeService.inst;
   final _useLoadedQuality = <String>{};
-  final _taggingSources = <String, LxTrack>{};
+  final VideoAcquirer _videoAcquirer = DefaultVideoAcquirer();
+  late final Future<void> _videoCacheCleanup = _videoAcquirer.cleanStaleWorkDirs();
+  // Retain tag inputs for retries after commit. Temporary files belong to the acquisition.
+  final _committedAudio = <String, _CommittedAudio>{};
   final _running = <String, _RunningTask>{};
   final _existingFilesByDir = <String, Map<String, String>>{};
   final _existingFilesAnyDir = <String, String>{};
@@ -56,6 +61,7 @@ class LxDownloadManager {
   Future<void> ensureLoaded() => _loading ??= _loadSettings();
 
   Future<void> _loadSettings() async {
+    unawaited(_videoCacheCleanup);
     try {
       final loaded = await _store.loadSettings();
       _settingsLoaded = true;
@@ -203,14 +209,30 @@ class LxDownloadManager {
     return null;
   }
 
+  String? cachedExistingVideoPath(VideoAudioPayload item, {String? subfolderName}) =>
+      _existingFilesByDir[normalizeDirKey(resolveTargetDir(subfolderName: subfolderName))]?[item.targetStem.toLowerCase()];
+
+  String? findExistingVideoPath(VideoAudioPayload item, {String? subfolderName}) {
+    final directory = resolveTargetDir(subfolderName: subfolderName);
+    final stem = item.targetStem;
+    return _findAudioPath(stem, _existingFilesByDir[normalizeDirKey(directory)]?[stem.toLowerCase()], directory: directory);
+  }
+
+  LxDownloadTask? latestTaskForIdentityKey(String identityKey, {String? subfolderName}) =>
+      selectLatestTaskForIdentityKey(tasksNotifier.value, identityKey, normalizeDirKey(resolveTargetDir(subfolderName: subfolderName)));
+
   LxDownloadTask? latestTaskForTrack(LxTrack track, {String? subfolderName}) =>
-      selectLatestTaskForTrack(tasksNotifier.value, track, normalizeDirKey(resolveTargetDir(subfolderName: subfolderName)));
+      latestTaskForIdentityKey(track.uniqueKey, subfolderName: subfolderName);
 
   @visibleForTesting
-  static LxDownloadTask? selectLatestTaskForTrack(List<LxDownloadTask> tasks, LxTrack track, String targetDirKey) {
+  static LxDownloadTask? selectLatestTaskForTrack(List<LxDownloadTask> tasks, LxTrack track, String targetDirKey) =>
+      selectLatestTaskForIdentityKey(tasks, track.uniqueKey, targetDirKey);
+
+  @visibleForTesting
+  static LxDownloadTask? selectLatestTaskForIdentityKey(List<LxDownloadTask> tasks, String identityKey, String targetDirKey) {
     LxDownloadTask? latest;
     for (final task in tasks.reversed) {
-      if (task.track.source != track.source || task.track.id != track.id) continue;
+      if (task.payload.identityKey != identityKey) continue;
       if (task.isActive) return task;
       if (task.stage == LxDownloadStage.completed) {
         final path = task.savedPath;
@@ -222,17 +244,26 @@ class LxDownloadManager {
   }
 
   ({List<LxTrack> fresh, List<LxTrack> inQueue, List<LxTrack> onDisk}) classifyDuplicates(Iterable<LxTrack> tracks, {String? subfolderName}) {
-    final queuedKeys = {for (final task in tasksNotifier.value) if (task.isActive) task.track.uniqueKey};
-    final fresh = <LxTrack>[];
-    final inQueue = <LxTrack>[];
-    final onDisk = <LxTrack>[];
-    for (final track in tracks) {
-      if (queuedKeys.contains(track.uniqueKey)) {
-        inQueue.add(track);
-      } else if (findExistingAudioPath(track, subfolderName: subfolderName) != null) {
-        onDisk.add(track);
+    return _classify(tracks, (track) => track.uniqueKey, (track) => findExistingAudioPath(track, subfolderName: subfolderName));
+  }
+
+  ({List<VideoAudioPayload> fresh, List<VideoAudioPayload> inQueue, List<VideoAudioPayload> onDisk}) classifyVideoDuplicates(
+    Iterable<VideoAudioPayload> items, {
+    String? subfolderName,
+  }) => _classify(items, (item) => item.identityKey, (item) => findExistingVideoPath(item, subfolderName: subfolderName));
+
+  ({List<T> fresh, List<T> inQueue, List<T> onDisk}) _classify<T>(Iterable<T> items, String Function(T) key, String? Function(T) existing) {
+    final queuedKeys = {for (final task in tasksNotifier.value) if (task.isActive) task.payload.identityKey};
+    final fresh = <T>[];
+    final inQueue = <T>[];
+    final onDisk = <T>[];
+    for (final item in items) {
+      if (queuedKeys.contains(key(item))) {
+        inQueue.add(item);
+      } else if (existing(item) != null) {
+        onDisk.add(item);
       } else {
-        fresh.add(track);
+        fresh.add(item);
       }
     }
     return (fresh: fresh, inQueue: inQueue, onDisk: onDisk);
@@ -247,12 +278,26 @@ class LxDownloadManager {
     final now = DateTime.now();
     final added = [
       for (final track in tracks)
-        LxDownloadTask(id: const Uuid().v4(), track: track, requestedQuality: requested, createdAt: now, subfolderName: normalizedSubfolder, batchId: batchId),
+        LxDownloadTask.music(id: const Uuid().v4(), track: track, requestedQuality: requested, createdAt: now, subfolderName: normalizedSubfolder, batchId: batchId),
     ];
     if (added.isEmpty) return added;
     if (quality == null && !_settingsLoaded) _useLoadedQuality.addAll(added.map((task) => task.id));
     _publish([...tasksNotifier.value, ...added]);
     _startWorkers();
+    return added;
+  }
+
+  List<LxDownloadTask> enqueueVideo(Iterable<VideoAudioPayload> items, {String? subfolderName, String? batchId}) {
+    final normalizedSubfolder = sanitizeSubfolderName(subfolderName);
+    final now = DateTime.now();
+    final added = [
+      for (final item in items)
+        LxDownloadTask.video(id: const Uuid().v4(), payload: item, createdAt: now, subfolderName: normalizedSubfolder, batchId: batchId),
+    ];
+    if (added.isNotEmpty) {
+      _publish([...tasksNotifier.value, ...added]);
+      _startWorkers();
+    }
     return added;
   }
 
@@ -266,6 +311,10 @@ class LxDownloadManager {
     final running = _running[taskId]!;
     if (running.cancelRequested) return;
     running.cancelRequested = true;
+    if (task.payload is VideoAudioPayload) {
+      await (running.stopPending = _stopVideo(taskId));
+      return;
+    }
     final file = running.downloadingFile;
     if (file != null) await (running.stopPending = _stopDownload(file));
   }
@@ -275,7 +324,7 @@ class LxDownloadManager {
     if (task == null || !task.canRetry) return;
     final path = task.savedPath;
     final reuseAudio = path != null && File(path).existsSync();
-    if (!reuseAudio) _taggingSources.remove(task.id);
+    if (!reuseAudio) _committedAudio.remove(task.id);
     _replace(_queuedCopy(task, reuseAudio: reuseAudio));
     _startWorkers();
   }
@@ -291,7 +340,7 @@ class LxDownloadManager {
         kept.add(task);
       } else {
         _useLoadedQuality.remove(task.id);
-        _taggingSources.remove(task.id);
+        _committedAudio.remove(task.id);
       }
     }
     if (kept.length != tasksNotifier.value.length) _publish(kept);
@@ -299,8 +348,7 @@ class LxDownloadManager {
 
   LxDownloadTask _queuedCopy(LxDownloadTask task, {required bool reuseAudio}) => LxDownloadTask(
     id: task.id,
-    track: task.track,
-    requestedQuality: task.requestedQuality,
+    payload: task.payload,
     createdAt: task.createdAt,
     subfolderName: task.subfolderName,
     batchId: task.batchId,
@@ -348,43 +396,72 @@ class LxDownloadManager {
     final id = task.id;
     final running = _running[id]!;
     final resumed = task.savedPath != null;
+    StagedAudio? staged;
     try {
       _replace(task.copyWith(stage: resumed ? LxDownloadStage.tagging : LxDownloadStage.resolving));
       await ensureLoaded();
       _checkCanceled(id);
       final options = settingsNotifier.value;
       if (resumed && !await File(task.savedPath!).exists()) {
-        _taggingSources.remove(id);
+        _committedAudio.remove(id);
         _replace(_queuedCopy(task, reuseAudio: false).copyWith(stage: LxDownloadStage.resolving));
       }
       if (_useLoadedQuality.remove(id)) {
-        _replace(_find(id)!.copyWith(requestedQuality: options.effectiveQuickQuality));
+        _replace(_find(id)!.copyWith(payload: LxMusicPayload(track: task.musicTrack!, requestedQuality: options.effectiveQuickQuality)));
       }
-      if (_find(id)!.savedPath == null) await _resolveAndSave(id, options);
-      final completed = await _tagAndIndex(_find(id)!, _taggingSources[id]!, options);
-      _taggingSources.remove(id);
+      final current = _find(id)!;
+      if (current.savedPath == null) {
+        final acquired = switch (current.payload) {
+          LxMusicPayload payload => await _acquireLx(current, payload, options),
+          VideoAudioPayload payload => await _acquireVideo(current, payload, options),
+        };
+        staged = acquired;
+        await _commitAudio(current, acquired);
+      }
+      final completed = await _tagAndIndex(_find(id)!, _committedAudio[id]!, options, staged?.coverFile);
+      _committedAudio.remove(id);
       _replace(completed);
     } catch (error) {
       final current = _find(id)!;
-      if (running.cancelRequested || error is DownloadCanceledException) {
+      if (running.cancelRequested || error is DownloadCanceledException || (error is VideoBridgeException && error.code == 'CANCELED')) {
         _replace(current.copyWith(stage: LxDownloadStage.canceled, bytesPerSecond: 0));
       } else {
-        final message = '[${current.stage.label}] ${_reason(error)}';
+        final message = '[${current.stageLabel}] ${_reason(error)}';
         _log('error', message);
         _replace(current.copyWith(stage: LxDownloadStage.failed, bytesPerSecond: 0, failedStage: current.stage, errorMessage: message));
       }
     } finally {
+      try {
+        await staged?.cleanup?.call();
+      } on FileSystemException catch (error) {
+        _log('warning', '文件清理失败：${_reason(error)}');
+      }
+      await running.stopPending;
       _running.remove(id);
       if (_running.isEmpty) unawaited(_keepRunning(false));
       _startWorkers();
     }
   }
 
-  Future<void> _resolveAndSave(String id, LxDownloadSettings options) async {
+  Future<StagedAudio> _acquireVideo(LxDownloadTask task, VideoAudioPayload payload, LxDownloadSettings options) async {
+    await _videoCacheCleanup;
+    _checkCanceled(task.id);
+    return _videoAcquirer.acquire(
+      task: task, payload: payload, useCookies: options.videoUseCookies,
+      isCanceled: () => _running[task.id]!.cancelRequested,
+      report: (stage, {receivedBytes, totalBytes, bytesPerSecond, resolveDetail}) {
+        _replace(_find(task.id)!.copyWith(
+          stage: stage, receivedBytes: receivedBytes, totalBytes: totalBytes, bytesPerSecond: bytesPerSecond, resolveDetail: resolveDetail,
+        ));
+      },
+    );
+  }
+
+  Future<StagedAudio> _acquireLx(LxDownloadTask task, LxMusicPayload payload, LxDownloadSettings options) async {
+    final id = task.id;
     _checkCanceled(id);
-    final task = _find(id)!;
     final resolved = await LxDownloadResolver.resolve(
-      track: task.track,
+      track: payload.track,
       preferredQuality: task.requestedQuality,
       autoSwitchSource: options.autoSwitchSource,
     );
@@ -409,14 +486,16 @@ class LxDownloadManager {
       _replace(_find(id)!.copyWith(stage: LxDownloadStage.verifying, bytesPerSecond: 0));
       _checkCanceled(id);
       final extension = await LxAudioSniffer.verifyAndDetectExtension(part);
-      final size = await part.length();
-      final dir = await Directory(resolveTargetDir(subfolderName: task.subfolderName)).create(recursive: true);
-      _checkCanceled(id);
-      final target = _allocateFile(dir, task.track, extension, exportLrc: options.exportLrc);
-      await _commitAudio(id, part, target, size, resolved.track);
-    } finally {
+      return StagedAudio(
+        audioFile: part, extension: extension, targetStem: payload.targetStem, title: payload.displayTitle,
+        artist: payload.displayArtist, album: payload.track.albumName, exportLrc: options.exportLrc, lxTagSource: resolved.track,
+        resolvedQuality: resolved.quality, resolvedSource: resolved.track.source, resolveDetail: resolved.detail,
+        cleanup: () => _deleteTemp(part),
+      );
+    } catch (_) {
       await _deleteTemp(part);
       if (_running[id]!.cancelRequested) FilesDownloadManager.deleteDownloadFiles(part);
+      rethrow;
     }
   }
 
@@ -471,6 +550,14 @@ class LxDownloadManager {
     ));
   }
 
+  Future<void> _stopVideo(String taskId) async {
+    try {
+      await _videoAcquirer.cancel(taskId);
+    } catch (error) {
+      _log('warning', '停止视频下载失败：$error');
+    }
+  }
+
   Future<void> _stopDownload(File file) async {
     try {
       await FilesDownloadManager.inst.stopDownload(file: file);
@@ -505,8 +592,7 @@ class LxDownloadManager {
     return String.fromCharCodes(prefix).replaceAll(_filenameEdges, '');
   }
 
-  static File _allocateFile(Directory dir, LxTrack track, String extension, {required bool exportLrc}) {
-    final base = baseFilenameFor(track);
+  static File _allocateFile(Directory dir, String base, String extension, {required bool exportLrc}) {
     for (var n = 1; ; n++) {
       final stem = p.join(dir.path, n == 1 ? base : '$base ($n)');
       final path = '$stem.$extension';
@@ -526,13 +612,18 @@ class LxDownloadManager {
     }
   }
 
-  Future<void> _commitAudio(String id, File part, File target, int size, LxTrack source) async {
+  Future<void> _commitAudio(LxDownloadTask task, StagedAudio staged) async {
+    final id = task.id;
+    final size = await staged.audioFile.length();
+    final dir = await Directory(resolveTargetDir(subfolderName: task.subfolderName)).create(recursive: true);
+    _checkCanceled(id);
+    final target = _allocateFile(dir, staged.targetStem, staged.extension, exportLrc: staged.exportLrc);
     _uncommittedAudioPaths.add(target.path);
     var committed = false;
     try {
-      await _move(part, target);
+      await _move(staged.audioFile, target);
       _checkCanceled(id);
-      _taggingSources[id] = source;
+      _committedAudio[id] = _CommittedAudio(staged);
       committed = true;
       _uncommittedAudioPaths.remove(target.path);
       final root = _existingFilesDirectory;
@@ -543,7 +634,10 @@ class LxDownloadManager {
         final scan = _existingFilesScan;
         if (scan != null) _indexAudioPath(target.path, scan.byDir, scan.anyDir);
       }
-      _replace(_find(id)!.copyWith(stage: LxDownloadStage.tagging, receivedBytes: size, totalBytes: size, savedPath: target.path));
+      _replace(_find(id)!.copyWith(
+        stage: LxDownloadStage.tagging, receivedBytes: size, totalBytes: size, bytesPerSecond: 0, savedPath: target.path,
+        resolvedQuality: staged.resolvedQuality, resolvedSource: staged.resolvedSource, resolveDetail: staged.resolveDetail,
+      ));
       if (cacheTarget) existingFilesVersion.value++;
     } finally {
       if (!committed) {
@@ -562,11 +656,14 @@ class LxDownloadManager {
     }
   }
 
-  Future<LxDownloadTask> _tagAndIndex(LxDownloadTask task, LxTrack source, LxDownloadSettings options) async {
+  Future<LxDownloadTask> _tagAndIndex(LxDownloadTask task, _CommittedAudio committed, LxDownloadSettings options, File? stagedCover) async {
     final path = task.savedPath!;
-    final cover = options.embedCover ? await _saveCover(task, source) : null;
+    final audio = committed.audio;
+    final source = audio.lxTagSource;
+    final temporaryCover = options.embedCover && stagedCover == null ? await _saveCover(task, source, committed.retryArtwork) : null;
+    final cover = options.embedCover ? stagedCover ?? temporaryCover : null;
     try {
-      final lyrics = options.exportLrc ? await _fetchLyrics(source, options) : null;
+      final lyrics = audio.exportLrc && options.exportLrc && source != null ? await _fetchLyrics(source, options) : null;
       if (lyrics != null) {
         final lrc = await _saveLyrics(path, lyrics, task.id);
         if (lrc != null) _replace(task = task.copyWith(lrcPath: lrc));
@@ -575,9 +672,12 @@ class LxDownloadManager {
         path: path,
         newTags: FTags.edit(
           path: path,
-          title: task.track.name,
-          artist: task.track.singer.isEmpty ? null : task.track.singer,
-          album: task.track.albumName.isEmpty ? null : task.track.albumName,
+          title: audio.title,
+          artist: audio.artist.isEmpty ? null : audio.artist,
+          album: audio.album.isEmpty ? null : audio.album,
+          trackNumber: audio.trackNumber?.toString(),
+          trackTotal: audio.trackTotal?.toString(),
+          comment: audio.comment,
           artwork: cover == null ? FArtwork.dummy() : FArtwork(file: cover),
           lyrics: lyrics,
         ),
@@ -587,18 +687,27 @@ class LxDownloadManager {
       final indexed = await Indexer.inst.convertPathToTracksAndAddToListsSingle(path);
       if (indexed == null) _tagWarning('文件已保存，Namida 未返回入库曲目');
       return task.copyWith(stage: LxDownloadStage.completed, indexedTrack: indexed);
+    } catch (_) {
+      if (options.embedCover && stagedCover != null) await committed.retainArtwork(stagedCover, _tagWarning);
+      rethrow;
     } finally {
-      if (cover != null) await _deleteTemp(cover);
+      if (temporaryCover != null) await _deleteTemp(temporaryCover);
     }
   }
 
-  Future<File?> _saveCover(LxDownloadTask task, LxTrack source) async {
+  Future<File?> _saveCover(LxDownloadTask task, LxTrack? source, Uint8List? retained) async {
     File? cover;
     try {
-      final url = [task.track.picUrl, source.picUrl].nonNulls.firstWhere((url) => url.trim().isNotEmpty, orElse: () => '');
-      final resolvedUrl = url.isNotEmpty ? url : await _bridge.fetchPic(track: source);
-      if (resolvedUrl == null || resolvedUrl.trim().isEmpty) return null;
-      final bytes = await _bridge.fetchBinary(resolvedUrl);
+      final Uint8List bytes;
+      if (retained != null) {
+        bytes = retained;
+      } else {
+        if (source == null) return null;
+        final url = [task.payload.coverUrl, source.picUrl].nonNulls.firstWhere((url) => url.trim().isNotEmpty, orElse: () => '');
+        final resolvedUrl = url.isNotEmpty ? url : await _bridge.fetchPic(track: source);
+        if (resolvedUrl == null || resolvedUrl.trim().isEmpty) return null;
+        bytes = await _bridge.fetchBinary(resolvedUrl);
+      }
       if (!LxAudioSniffer.isValidImageBytes(bytes)) throw const FormatException('无法识别封面文件头');
       final extension = switch (bytes.first) { 0xff => 'jpg', 0x89 => 'png', _ => 'webp' };
       cover = File(p.join((await _tempDir).path, '${task.id}.cover.$extension'));
@@ -714,6 +823,22 @@ class LxDownloadManager {
 
   void _tagWarning(String message) => _log('warning', '[${LxDownloadStage.tagging.label}] $message');
   void _log(String level, String message) => _bridge.logDiagnostic('download', level, message);
+}
+
+class _CommittedAudio {
+  _CommittedAudio(this.audio);
+
+  final StagedAudio audio;
+  Uint8List? retryArtwork;
+
+  // The acquirer removes its work directory even when tagging fails.
+  Future<void> retainArtwork(File cover, void Function(String) warn) async {
+    try {
+      retryArtwork = await cover.readAsBytes();
+    } on FileSystemException catch (error) {
+      warn('保留重试封面失败：$error');
+    }
+  }
 }
 
 class _RunningTask {

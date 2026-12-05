@@ -462,10 +462,7 @@ public class FAudioTagger : FlutterPlugin, MethodCallHandler {
       val mp3File: File = File(path)
       val audioFile: AudioFile = AudioFileIO.read(mp3File)
 
-      var newTag: Tag? = audioFile.getTag()
-      if (newTag == null) {
-        return "File tag not found"
-      }
+      var newTag: Tag = audioFile.tagOrCreateAndSetDefault
 
       // Convert ID3v1 tag to ID3v23
       if (audioFile is MP3File) {

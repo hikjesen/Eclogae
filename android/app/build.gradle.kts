@@ -73,6 +73,7 @@ android {
 
     packaging {
         jniLibs {
+            useLegacyPackaging = true
             excludes.add("lib/x86/*.so")
             // excludes.add("lib/x86_64/*.so") // !! required for emulator
         }
@@ -143,6 +144,7 @@ repositories {
 }
 
 dependencies {
+    implementation("io.github.junkfood02.youtubedl-android:library:0.18.1")
     implementation("wang.harlon.quickjs:wrapper-android:2.4.0")
     implementation("com.github.chr56:jaudiotagger:0.1.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.3.9")

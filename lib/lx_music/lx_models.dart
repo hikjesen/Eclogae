@@ -1,6 +1,7 @@
 import 'package:eclogae/class/track.dart';
 
 import 'lx_preview_player.dart';
+import 'video/video_contracts.dart';
 
 enum LxPlatform {
   kw('酷我'),
@@ -398,6 +399,8 @@ class LxDownloadSettings {
     this.lastSelectedQuality,
     this.includeTranslationLyric = true,
     this.includeRomanizationLyric = true,
+    this.videoUseCookies = false,
+    this.videoYtdlpNightly = false,
     this.maxConcurrent = 1,
   });
 
@@ -417,6 +420,8 @@ class LxDownloadSettings {
   final String? lastSelectedQuality;
   final bool includeTranslationLyric;
   final bool includeRomanizationLyric;
+  final bool videoUseCookies;
+  final bool videoYtdlpNightly;
   final int maxConcurrent;
 
   static String qualityLabel(String quality) => switch (quality) {
@@ -453,6 +458,8 @@ class LxDownloadSettings {
     Object? lastSelectedQuality = _unchanged,
     bool? includeTranslationLyric,
     bool? includeRomanizationLyric,
+    bool? videoUseCookies,
+    bool? videoYtdlpNightly,
     int? maxConcurrent,
   }) => LxDownloadSettings(
     downloadDir: identical(downloadDir, _unchanged) ? this.downloadDir : downloadDir as String?,
@@ -467,6 +474,8 @@ class LxDownloadSettings {
     lastSelectedQuality: identical(lastSelectedQuality, _unchanged) ? this.lastSelectedQuality : lastSelectedQuality as String?,
     includeTranslationLyric: includeTranslationLyric ?? this.includeTranslationLyric,
     includeRomanizationLyric: includeRomanizationLyric ?? this.includeRomanizationLyric,
+    videoUseCookies: videoUseCookies ?? this.videoUseCookies,
+    videoYtdlpNightly: videoYtdlpNightly ?? this.videoYtdlpNightly,
     maxConcurrent: maxConcurrent ?? this.maxConcurrent,
   );
 
@@ -483,6 +492,8 @@ class LxDownloadSettings {
     lastSelectedQuality: json['lastSelectedQuality'] as String?,
     includeTranslationLyric: json['includeTranslationLyric'] as bool? ?? true,
     includeRomanizationLyric: json['includeRomanizationLyric'] as bool? ?? true,
+    videoUseCookies: json['videoUseCookies'] as bool? ?? false,
+    videoYtdlpNightly: json['videoYtdlpNightly'] as bool? ?? false,
     maxConcurrent: (json['maxConcurrent'] as int? ?? 1).clamp(1, 3).toInt(),
   );
 
@@ -499,6 +510,8 @@ class LxDownloadSettings {
     'lastSelectedQuality': lastSelectedQuality,
     'includeTranslationLyric': includeTranslationLyric,
     'includeRomanizationLyric': includeRomanizationLyric,
+    'videoUseCookies': videoUseCookies,
+    'videoYtdlpNightly': videoYtdlpNightly,
     'maxConcurrent': maxConcurrent,
   };
 }
@@ -521,8 +534,7 @@ enum LxDownloadStage {
 class LxDownloadTask {
   const LxDownloadTask({
     required this.id,
-    required this.track,
-    required this.requestedQuality,
+    required this.payload,
     required this.createdAt,
     this.subfolderName,
     this.batchId,
@@ -540,9 +552,85 @@ class LxDownloadTask {
     this.errorMessage,
   });
 
+  factory LxDownloadTask.music({
+    required String id,
+    required LxTrack track,
+    required String requestedQuality,
+    required DateTime createdAt,
+    String? subfolderName,
+    String? batchId,
+    LxDownloadStage stage = LxDownloadStage.queued,
+    String? resolvedQuality,
+    LxPlatform? resolvedSource,
+    String? resolveDetail,
+    int receivedBytes = 0,
+    int totalBytes = 0,
+    int bytesPerSecond = 0,
+    String? savedPath,
+    String? lrcPath,
+    Track? indexedTrack,
+    LxDownloadStage? failedStage,
+    String? errorMessage,
+  }) => LxDownloadTask(
+    id: id,
+    payload: LxMusicPayload(track: track, requestedQuality: requestedQuality),
+    createdAt: createdAt,
+    subfolderName: subfolderName,
+    batchId: batchId,
+    stage: stage,
+    resolvedQuality: resolvedQuality,
+    resolvedSource: resolvedSource,
+    resolveDetail: resolveDetail,
+    receivedBytes: receivedBytes,
+    totalBytes: totalBytes,
+    bytesPerSecond: bytesPerSecond,
+    savedPath: savedPath,
+    lrcPath: lrcPath,
+    indexedTrack: indexedTrack,
+    failedStage: failedStage,
+    errorMessage: errorMessage,
+  );
+
+  factory LxDownloadTask.video({
+    required String id,
+    required VideoAudioPayload payload,
+    required DateTime createdAt,
+    String? subfolderName,
+    String? batchId,
+    LxDownloadStage stage = LxDownloadStage.queued,
+    String? resolvedQuality,
+    LxPlatform? resolvedSource,
+    String? resolveDetail,
+    int receivedBytes = 0,
+    int totalBytes = 0,
+    int bytesPerSecond = 0,
+    String? savedPath,
+    String? lrcPath,
+    Track? indexedTrack,
+    LxDownloadStage? failedStage,
+    String? errorMessage,
+  }) => LxDownloadTask(
+    id: id,
+    payload: payload,
+    createdAt: createdAt,
+    subfolderName: subfolderName,
+    batchId: batchId,
+    stage: stage,
+    resolvedQuality: resolvedQuality,
+    resolvedSource: resolvedSource,
+    resolveDetail: resolveDetail,
+    receivedBytes: receivedBytes,
+    totalBytes: totalBytes,
+    bytesPerSecond: bytesPerSecond,
+    savedPath: savedPath,
+    lrcPath: lrcPath,
+    indexedTrack: indexedTrack,
+    failedStage: failedStage,
+    errorMessage: errorMessage,
+  );
+
   final String id;
-  final LxTrack track;
-  final String requestedQuality;
+  final LxDownloadPayload payload;
   final String? subfolderName;
   final String? batchId;
   final LxDownloadStage stage;
@@ -559,17 +647,31 @@ class LxDownloadTask {
   final String? errorMessage;
   final DateTime createdAt;
 
+  LxTrack? get musicTrack => switch (payload) {
+    LxMusicPayload(:final track) => track,
+    VideoAudioPayload() => null,
+  };
+
+  String get requestedQuality => switch (payload) {
+    LxMusicPayload(:final requestedQuality) => requestedQuality,
+    VideoAudioPayload(:final qualityLabel) => qualityLabel,
+  };
+
   bool get isActive => switch (stage) {
     LxDownloadStage.completed || LxDownloadStage.failed || LxDownloadStage.canceled => false,
     _ => true,
   };
+
+  String get stageLabel => labelForStage(stage);
+
+  String labelForStage(LxDownloadStage step) => step == LxDownloadStage.verifying && payload is VideoAudioPayload ? '处理中' : step.label;
 
   bool get canRetry => stage == LxDownloadStage.failed || stage == LxDownloadStage.canceled;
   bool get canCancel => isActive && stage != LxDownloadStage.tagging;
   double? get progress => totalBytes > 0 ? (receivedBytes / totalBytes).clamp(0.0, 1.0).toDouble() : null;
 
   LxDownloadTask copyWith({
-    String? requestedQuality,
+    LxDownloadPayload? payload,
     LxDownloadStage? stage,
     String? resolvedQuality,
     LxPlatform? resolvedSource,
@@ -584,8 +686,7 @@ class LxDownloadTask {
     String? errorMessage,
   }) => LxDownloadTask(
     id: id,
-    track: track,
-    requestedQuality: requestedQuality ?? this.requestedQuality,
+    payload: payload ?? this.payload,
     createdAt: createdAt,
     subfolderName: subfolderName,
     batchId: batchId,

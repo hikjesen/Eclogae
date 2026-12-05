@@ -1,12 +1,15 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:eclogae/lx_music/lx_download_manager.dart';
 import 'package:eclogae/lx_music/lx_models.dart';
+import 'package:eclogae/lx_music/video/video_contracts.dart';
 import 'package:eclogae/lx_music/widgets/lx_download_actions.dart';
 
 LxTrack _track(String id) => LxTrack.fromMusicInfo(LxPlatform.kw, {'id': id, 'name': id});
 
-LxDownloadTask _task(String id, {String? batchId}) => LxDownloadTask(
+LxDownloadTask _task(String id, {String? batchId}) => LxDownloadTask.music(
   id: id,
   track: _track(id),
   requestedQuality: 'flac',
@@ -14,7 +17,67 @@ LxDownloadTask _task(String id, {String? batchId}) => LxDownloadTask(
   batchId: batchId,
 );
 
+const _video = VideoAudioPayload(
+  sourceUrl: 'https://example.org/video/song', extractorKey: 'Example', videoId: 'song',
+  title: 'A video', uploader: 'Artist', siteLabel: 'Example',
+);
+
 void main() {
+  test('mixed payloads share batch slots and keep their distinct identities', () {
+    final music = _task('song', batchId: 'A');
+    final video = LxDownloadTask.video(id: 'part', payload: _video, createdAt: music.createdAt, batchId: 'A');
+    final solo = _task('solo');
+    final tasks = [music, video, solo];
+    final pick = LxDownloadManager.pickNextQueuedTask;
+    expect(pick(tasks, <String>{}), same(music));
+    expect(pick(tasks, {music.id}), same(solo));
+    expect(pick([music.copyWith(stage: LxDownloadStage.completed), video, solo], <String>{}), same(video));
+
+    final done = video.copyWith(stage: LxDownloadStage.completed, savedPath: 'music/A/movie.m4a');
+    final select = LxDownloadManager.selectLatestTaskForIdentityKey;
+    final a = LxDownloadManager.normalizeDirKey('music/A');
+    final b = LxDownloadManager.normalizeDirKey('music/B');
+    expect(select([music, done], 'video:example:song', a), same(done));
+    expect(select([music, done], _video.identityKey, b), isNull);
+    expect(select([video, done], _video.identityKey, b), same(video));
+    expect(select(tasks, music.payload.identityKey, a), same(music));
+    expect(video.musicTrack, isNull);
+    expect(video.requestedQuality, '自动最佳');
+  });
+
+  test('video duplicate lookup is confined to the requested directory', () async {
+    final root = await Directory.systemTemp.createTemp('video-duplicates-');
+    final manager = LxDownloadManager.inst;
+    final previous = manager.settingsNotifier.value;
+    addTearDown(() async {
+      manager.settingsNotifier.value = previous;
+      await root.delete(recursive: true);
+    });
+    manager.settingsNotifier.value = previous.copyWith(downloadDir: root.path, archiveSonglistToSubfolder: true);
+    final folder = await Directory('${root.path}/A').create();
+    await File('${folder.path}/A video.m4a').create();
+    await manager.refreshExistingFiles();
+    expect(manager.cachedExistingVideoPath(_video, subfolderName: 'A'), isNotNull);
+    expect(manager.findExistingVideoPath(_video, subfolderName: 'A'), isNotNull);
+    expect(manager.cachedExistingVideoPath(_video, subfolderName: 'B'), isNull);
+    expect(manager.findExistingVideoPath(_video, subfolderName: 'B'), isNull);
+    expect(manager.classifyVideoDuplicates([_video], subfolderName: 'B').fresh, [_video]);
+  });
+
+  test('video settings default off and round-trip independently', () {
+    final defaults = LxDownloadSettings.fromJson(const <String, dynamic>{});
+    expect(defaults.videoUseCookies, isFalse);
+    expect(defaults.videoYtdlpNightly, isFalse);
+    for (final cookies in [false, true]) {
+      for (final nightly in [false, true]) {
+        final json = defaults.copyWith(videoUseCookies: cookies, videoYtdlpNightly: nightly).toJson();
+        final restored = LxDownloadSettings.fromJson(json).copyWith();
+        expect(restored.videoUseCookies, cookies);
+        expect(restored.videoYtdlpNightly, nightly);
+      }
+    }
+  });
+
   test('completed tasks match their saved directory and active tasks take priority across directories', () {
     final active = _task('song');
     final completed = active.copyWith(stage: LxDownloadStage.completed);
@@ -23,7 +86,7 @@ void main() {
     final history = [inA, inB, completed];
 
     LxDownloadTask? select(List<LxDownloadTask> tasks, String dir) =>
-        LxDownloadManager.selectLatestTaskForTrack(tasks, active.track, LxDownloadManager.normalizeDirKey(dir));
+        LxDownloadManager.selectLatestTaskForTrack(tasks, active.musicTrack!, LxDownloadManager.normalizeDirKey(dir));
 
     expect(select(history, 'music/A'), same(inA));
     expect(select(history, 'music/B'), same(inB));

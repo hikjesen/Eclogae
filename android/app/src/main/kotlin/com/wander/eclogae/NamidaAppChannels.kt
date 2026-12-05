@@ -38,6 +38,7 @@ class NamidaAppChannels private constructor(private val context: Context) {
   fun configureEngine(flutterEngine: FlutterEngine) {
     com.wander.eclogae.lx.LxQuickJsBridge.get(context).attach(flutterEngine)
     FloatingLyricsBridge.get(context).attach(flutterEngine)
+    com.wander.eclogae.video.VideoBridge.get(context).attach(flutterEngine)
     try {
       flutterEngine.plugins.add(FAudioTagger())
     } catch (e: Exception) {

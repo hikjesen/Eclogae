@@ -1,0 +1,37 @@
+{
+  "code": 0,
+  "data": {
+    "bvid": "BV1ys411472E",
+    "title": "【官方双语/合集】线性代数的本质 - 系列合集",
+    "pic": "http://i2.hdslb.com/bfs/archive/c81a8eb032f3eaa1afd604272a410ac6896f281e.jpg",
+    "owner": {
+      "name": "3Blue1Brown"
+    },
+    "pages": [
+      {
+        "cid": 10959711,
+        "page": 1,
+        "part": "00 - 序言",
+        "duration": 309
+      },
+      {
+        "cid": 10959712,
+        "page": 2,
+        "part": "01 - 向量究竟是什么？",
+        "duration": 592
+      },
+      {
+        "cid": 10959713,
+        "page": 3,
+        "part": "02 - 线性组合、张成的空间与基",
+        "duration": 599
+      },
+      {
+        "cid": 10959714,
+        "page": 4,
+        "part": "03 - 矩阵与线性变换",
+        "duration": 658
+      }
+    ]
+  }
+}

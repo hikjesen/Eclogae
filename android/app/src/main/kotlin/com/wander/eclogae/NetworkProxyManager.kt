@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.net.ConnectivityManager
 import android.net.ProxyInfo
+import android.net.Uri
 import android.os.Build
 import java.io.IOException
 import java.net.Authenticator
@@ -85,14 +86,15 @@ object NetworkProxyManager {
     val port = (args["port"] as Number).toInt()
     val bypass = (args["bypass"] as List<*>).filterIsInstance<String>()
     val proxy = Proxy(Proxy.Type.HTTP, InetSocketAddress.createUnresolved(host, port))
-    appProxy = AppProxy(proxy, BypassRules.parse(bypass))
+    val username = args["username"] as String?
+    val password = args["password"] as String?
+    val credentials = username?.let { "${Uri.encode(it)}:${Uri.encode(password.orEmpty())}@" }.orEmpty()
+    appProxy = AppProxy(proxy, BypassRules.parse(bypass), "http://$credentials${host.forProxyUrl()}:$port")
     if (originalSelector == null) {
       originalSelector = ProxySelector.getDefault()
       ProxySelector.setDefault(AppProxySelector)
     }
 
-    val username = args["username"] as String?
-    val password = args["password"] as String?
     if (username != null) {
       Authenticator.setDefault(ProxyAuthenticator(username, password ?: ""))
       didSetAuthenticator = true
@@ -122,7 +124,19 @@ object NetworkProxyManager {
     }
   }
 
-  private class AppProxy(val proxy: Proxy, val bypass: BypassRules)
+  private class AppProxy(val proxy: Proxy, val bypass: BypassRules, val url: String)
+
+  private fun String.forProxyUrl() = if (contains(':')) "[${removeSurrounding("[", "]")}]" else this
+
+  fun getProxyUrlFor(context: Context, targetUrl: String): String? {
+    val host = Uri.parse(targetUrl).host ?: return null
+    appProxy?.let { return if (it.bypass.matches(host)) null else it.url }
+    val system = getSystemProxy(context) ?: return null
+    val bypass = (system["bypass"] as List<*>?).orEmpty().filterIsInstance<String>()
+    if (BypassRules.parse(bypass).matches(host)) return null
+    val hostForUrl = (system["host"] as String).forProxyUrl()
+    return "http://$hostForUrl:${system["port"]}"
+  }
 
   /** same matching as the dart `NetworkProxy` and rhttp: curl style entries plus `<local>` for hostnames without a dot. */
   private class BypassRules(

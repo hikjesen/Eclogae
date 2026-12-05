@@ -53,3 +53,11 @@
 }
 -keep class com.whl.quickjs.** { *; }
 -keep class com.wander.eclogae.lx.** { *; }
+
+-keep class com.yausername.** { *; }
+-keep class com.fasterxml.jackson.** { *; }
+-keep class org.apache.commons.compress.** { *; }
+-dontwarn com.yausername.**
+-dontwarn com.fasterxml.jackson.**
+-dontwarn org.apache.commons.compress.**
+-dontwarn java.beans.**

@@ -22,6 +22,8 @@ import 'lx_download_manager.dart';
 import 'lx_models.dart';
 import 'lx_music_page.dart';
 import 'lx_preview_player.dart';
+import 'video/video_bridge.dart';
+import 'video/video_contracts.dart';
 import 'widgets/lx_cover_thumb.dart';
 import 'widgets/lx_download_task_card.dart';
 import 'widgets/lx_source_dialogs.dart';
@@ -67,6 +69,12 @@ class _LxSettingsPageState extends State<LxSettingsPage> with SingleTickerProvid
   int? _previewCacheBytes;
   String? _sourceError;
   String? _downloadError;
+  bool _videoEngineLoading = false;
+  bool _videoUpdating = false;
+  bool _videoCookiesBusy = false;
+  String? _videoVersion;
+  bool _hasVideoCookies = false;
+  String? _videoError;
 
   @override
   void initState() {
@@ -77,6 +85,7 @@ class _LxSettingsPageState extends State<LxSettingsPage> with SingleTickerProvid
     _editSources('读取音源', _bridge.ensureInitialized);
     _editDownloads('读取下载偏好', _downloads.ensureLoaded);
     _loadPreviewCache();
+    if (VideoBridge.isSupported) _loadVideoEngine();
   }
 
   @override
@@ -128,7 +137,7 @@ class _LxSettingsPageState extends State<LxSettingsPage> with SingleTickerProvid
                   SuperSmoothListView(
                     key: const PageStorageKey('online-library-settings'),
                     padding: EdgeInsets.symmetric(horizontal: Dimensions.inst.getSettingsHorizontalMargin(context)),
-                    children: [_buildSources(), _buildDownloadPreferences(), _buildLogs(), kBottomPaddingWidget],
+                    children: [_buildSources(), _buildDownloadPreferences(), _buildVideoParser(), _buildLogs(), kBottomPaddingWidget],
                   ),
                   const _DownloadsSection(),
                 ],
@@ -590,6 +599,152 @@ class _LxSettingsPageState extends State<LxSettingsPage> with SingleTickerProvid
     },
   );
 
+  Future<void> _loadVideoEngine() async {
+    _videoEngineLoading = true;
+    try {
+      final ready = await VideoBridge.inst.ensureReady();
+      _videoVersion = ready.version;
+      _hasVideoCookies = ready.hasCookies;
+    } catch (error) {
+      _videoError = '初始化解析引擎失败：$error';
+    } finally {
+      if (mounted) setState(() => _videoEngineLoading = false);
+    }
+  }
+
+  Future<void> _updateVideoEngine(bool nightly) async {
+    setState(() {
+      _videoUpdating = true;
+      _videoError = null;
+    });
+    try {
+      final update = await VideoBridge.inst.update(nightly: nightly);
+      if (!mounted) return;
+      _videoVersion = update.version;
+      final message = switch (update.status) {
+        'DONE' => '已更新至 yt-dlp ${update.version}',
+        'ALREADY_UP_TO_DATE' => '解析引擎已是最新版本',
+        _ => throw StateError('未知更新状态：${update.status}'),
+      };
+      snackyy(icon: Broken.tick_circle, message: message);
+    } catch (error) {
+      _videoError = error is VideoBridgeException && error.code == 'BUSY' ? '解析引擎正忙，请稍后再更新' : '更新解析引擎失败：$error';
+    } finally {
+      if (mounted) setState(() => _videoUpdating = false);
+    }
+  }
+
+  Future<String?> _pickCookiesFile() async {
+    final file = await NamidaFileBrowser.pickFile(note: '选择 Netscape 格式 cookies.txt 文件', memeType: NamidaStorageFileMemeType.any);
+    if (file == null) return null;
+    return file.readAsString();
+  }
+
+  Future<void> _editVideoCookies({Future<String?> Function()? readContent}) async {
+    setState(() {
+      _videoCookiesBusy = true;
+      _videoError = null;
+    });
+    try {
+      final content = await readContent?.call();
+      if (readContent != null && content == null) return;
+      if (content != null && content.trim().isEmpty) throw const FormatException('cookies.txt 内容为空');
+      await VideoBridge.inst.setCookies(content);
+      _hasVideoCookies = content != null;
+      final options = _downloads.settingsNotifier.value;
+      if (content == null && options.videoUseCookies) await _downloads.updateSettings(options.copyWith(videoUseCookies: false));
+      if (mounted) snackyy(icon: Broken.tick_circle, message: content == null ? '已清除 Cookie' : '已导入 cookies.txt');
+    } catch (error) {
+      _videoError = '设置站点 Cookie 失败：$error';
+    } finally {
+      if (mounted) setState(() => _videoCookiesBusy = false);
+    }
+  }
+
+  Widget _buildVideoParser() => ValueListenableBuilder<LxDownloadSettings>(
+    valueListenable: _downloads.settingsNotifier,
+    builder: (context, options, _) {
+      final busy = _videoEngineLoading || _videoUpdating || _videoCookiesBusy;
+      final canEdit = VideoBridge.isSupported && !busy && !_editingDownloads;
+      final status = switch (_videoVersion) {
+        _ when !VideoBridge.isSupported => '仅支持 Android',
+        _ when _videoEngineLoading => '初始化中…',
+        _ when _videoUpdating => '更新中…',
+        final version? => 'yt-dlp $version',
+        null => '无法读取版本',
+      };
+      void save(LxDownloadSettings next) => _editDownloads('保存视频解析偏好', () => _downloads.updateSettings(next));
+      return SettingsCard(
+        title: '视频解析',
+        subtitle: '引擎更新与站点 Cookie',
+        icon: Broken.global,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            CustomListTile(
+              title: '解析引擎（yt-dlp）',
+              subtitle: status,
+              icon: Broken.global,
+              trailingRaw: NamidaButton(
+                text: '更新引擎',
+                dense: true,
+                enabled: canEdit,
+                onTap: () => _updateVideoEngine(options.videoYtdlpNightly),
+              ),
+            ),
+            CustomSwitchListTile(
+              title: '使用 Nightly 测试版通道',
+              icon: Broken.refresh,
+              value: options.videoYtdlpNightly,
+              enabled: canEdit,
+              onChanged: (current) => save(options.copyWith(videoYtdlpNightly: !current)),
+            ),
+            CustomSwitchListTile(
+              title: '启用站点 Cookie',
+              subtitle: '${_hasVideoCookies ? '已导入' : '未导入'} cookies.txt · 默认关闭（匿名直连），遇 B 站 412 或 YouTube 人机验证时可启用',
+              icon: Broken.document_text,
+              value: options.videoUseCookies,
+              enabled: canEdit,
+              onChanged: (current) => save(options.copyWith(videoUseCookies: !current)),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                children: [
+                  NamidaButton(
+                    text: '导入 cookies.txt',
+                    icon: Broken.folder_add,
+                    dense: true,
+                    enabled: canEdit,
+                    onTap: () => _editVideoCookies(readContent: _pickCookiesFile),
+                  ),
+                  NamidaButton(
+                    text: '粘贴 Cookie',
+                    icon: Broken.clipboard_text,
+                    dense: true,
+                    enabled: canEdit,
+                    onTap: () => _editVideoCookies(readContent: _VideoCookiesDialog.show),
+                  ),
+                  NamidaButton(
+                    text: '清除 Cookie',
+                    icon: Broken.trash,
+                    dense: true,
+                    enabled: canEdit && _hasVideoCookies,
+                    onTap: () => _editVideoCookies(),
+                  ),
+                ],
+              ),
+            ),
+            if (busy) const LinearProgressIndicator(minHeight: 2),
+            if (_videoError case final error?) _SettingsError(error),
+          ],
+        ),
+      );
+    },
+  );
+
   Future<void> _copyLogs(String text) async {
     try {
       await Clipboard.setData(ClipboardData(text: text));
@@ -639,6 +794,77 @@ class _LxSettingsPageState extends State<LxSettingsPage> with SingleTickerProvid
         ),
       );
     },
+  );
+}
+
+class _VideoCookiesDialog extends StatefulWidget {
+  const _VideoCookiesDialog(this.onSave);
+
+  final ValueChanged<String> onSave;
+
+  static Future<String?> show() async {
+    String? content;
+    await NamidaNavigator.inst.navigateDialog<void>(dialog: _VideoCookiesDialog((text) => content = text));
+    return content;
+  }
+
+  @override
+  State<_VideoCookiesDialog> createState() => _VideoCookiesDialogState();
+}
+
+class _VideoCookiesDialogState extends State<_VideoCookiesDialog> {
+  final _text = TextEditingController();
+
+  @override
+  void dispose() {
+    _text.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => CustomBlurryDialog(
+    normalTitleStyle: true,
+    title: '粘贴 Cookie',
+    icon: Broken.clipboard_text,
+    actions: [
+      const CancelButton(),
+      ValueListenableBuilder<TextEditingValue>(
+        valueListenable: _text,
+        builder: (context, value, _) => NamidaButton(
+          text: '保存',
+          dense: true,
+          enabled: value.text.trim().isNotEmpty,
+          onTap: () {
+            widget.onSave(value.text);
+            NamidaNavigator.inst.closeDialog();
+          },
+        ),
+      ),
+    ],
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        TextField(
+          controller: _text,
+          minLines: 3,
+          maxLines: 6,
+          autocorrect: false,
+          enableSuggestions: false,
+          enableIMEPersonalizedLearning: false,
+          decoration: const InputDecoration(hintText: '粘贴 Netscape 格式的 cookies.txt 内容'),
+        ),
+        NamidaButton(
+          text: '从剪贴板粘贴',
+          dense: true,
+          onTap: () async {
+            final data = await Clipboard.getData(Clipboard.kTextPlain);
+            final text = data?.text;
+            if (mounted && text != null) _text.text = text;
+          },
+        ),
+      ],
+    ),
   );
 }
 

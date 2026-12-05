@@ -1,0 +1,110 @@
+{
+  "_type": "playlist",
+  "id": "PLMC9KNkIncKtPzgY-5rmhvj7fax8fdxoj",
+  "extractor": "youtube:tab",
+  "extractor_key": "YoutubeTab",
+  "title": "Pop Music Playlist - Timeless Pop Songs (Updated Weekly 2026)",
+  "uploader": "by Redlist - Just Hits",
+  "channel": "by Redlist - Just Hits",
+  "webpage_url": "https://www.youtube.com/playlist?list=PLMC9KNkIncKtPzgY-5rmhvj7fax8fdxoj",
+  "original_url": "https://www.youtube.com/playlist?list=PLMC9KNkIncKtPzgY-5rmhvj7fax8fdxoj",
+  "playlist_count": 200,
+  "thumbnails": [
+    {
+      "url": "https://i.ytimg.com/vi/kPa7bsKwL-c/hqdefault.jpg?sqp=-oaymwEXCPYBEIoBSFryq4qpAwkIARUAAIhCGAE=&rs=AOn4CLDx46UD8Rh5MZ3B-Sl8sHmpFGO9lA&usqp=CBQ",
+      "height": 138,
+      "width": 246,
+      "id": "2",
+      "resolution": "246x138"
+    },
+    {
+      "url": "https://i.ytimg.com/vi/kPa7bsKwL-c/hqdefault.jpg?sqp=-oaymwEXCNACELwBSFryq4qpAwkIARUAAIhCGAE=&rs=AOn4CLBnYo3mcD9yf7AmL4orirUREYJg9Q&usqp=CBQ",
+      "height": 188,
+      "width": 336,
+      "id": "3",
+      "resolution": "336x188"
+    }
+  ],
+  "entries": [
+    {
+      "_type": "url",
+      "id": "kPa7bsKwL-c",
+      "ie_key": "Youtube",
+      "title": "Lady Gaga, Bruno Mars - Die With A Smile (Official Music Video)",
+      "duration": 253.0,
+      "url": "https://www.youtube.com/watch?v=kPa7bsKwL-c",
+      "thumbnails": [
+        {
+          "url": "https://i.ytimg.com/vi/kPa7bsKwL-c/hqdefault.jpg?sqp=-oaymwEcCPYBEIoBSFXyq4qpAw4IARUAAIhCGAFwAcABBg==&rs=AOn4CLCH5uDEIZu_jXSckPyCcwxvc_FDDQ&usqp=CBQ",
+          "height": 138,
+          "width": 246
+        },
+        {
+          "url": "https://i.ytimg.com/vi/kPa7bsKwL-c/hqdefault.jpg?sqp=-oaymwEcCNACELwBSFXyq4qpAw4IARUAAIhCGAFwAcABBg==&rs=AOn4CLAQiJs48T0874m4PwpyLlb_MVZ0zg&usqp=CBQ",
+          "height": 188,
+          "width": 336
+        }
+      ]
+    },
+    {
+      "_type": "url",
+      "id": "XXYlFuWEuKI",
+      "ie_key": "Youtube",
+      "title": "The Weeknd - Save Your Tears (Official Music Video)",
+      "duration": 249.0,
+      "url": "https://www.youtube.com/watch?v=XXYlFuWEuKI",
+      "thumbnails": [
+        {
+          "url": "https://i.ytimg.com/vi/XXYlFuWEuKI/hqdefault.jpg?sqp=-oaymwEcCPYBEIoBSFXyq4qpAw4IARUAAIhCGAFwAcABBg==&rs=AOn4CLBWdZRYPOWuTctZ8rRId52NTG8itQ&usqp=CBQ",
+          "height": 138,
+          "width": 246
+        },
+        {
+          "url": "https://i.ytimg.com/vi/XXYlFuWEuKI/hqdefault.jpg?sqp=-oaymwEcCNACELwBSFXyq4qpAw4IARUAAIhCGAFwAcABBg==&rs=AOn4CLBXuLqR_SoG_elN-AMAPIHNzGdvEw&usqp=CBQ",
+          "height": 188,
+          "width": 336
+        }
+      ]
+    },
+    {
+      "_type": "url",
+      "id": "ekr2nIex040",
+      "ie_key": "Youtube",
+      "title": "ROSÉ & Bruno Mars - APT. (Official Music Video)",
+      "duration": 174.0,
+      "url": "https://www.youtube.com/watch?v=ekr2nIex040",
+      "thumbnails": [
+        {
+          "url": "https://i.ytimg.com/vi/ekr2nIex040/hqdefault.jpg?sqp=-oaymwEcCPYBEIoBSFXyq4qpAw4IARUAAIhCGAFwAcABBg==&rs=AOn4CLDitDT83dUfe8EI0GrU4GJ7z_iO_A&usqp=CBQ",
+          "height": 138,
+          "width": 246
+        },
+        {
+          "url": "https://i.ytimg.com/vi/ekr2nIex040/hqdefault.jpg?sqp=-oaymwEcCNACELwBSFXyq4qpAw4IARUAAIhCGAFwAcABBg==&rs=AOn4CLAGOIiF5_VBAohlLuE0eX2GETvquA&usqp=CBQ",
+          "height": 188,
+          "width": 336
+        }
+      ]
+    },
+    {
+      "_type": "url",
+      "id": "0rW7Fbm4S7g",
+      "ie_key": "Youtube",
+      "title": "manifest - TRALALA | Official Music Video",
+      "duration": 230.0,
+      "url": "https://www.youtube.com/watch?v=0rW7Fbm4S7g",
+      "thumbnails": [
+        {
+          "url": "https://i.ytimg.com/vi/0rW7Fbm4S7g/hqdefault.jpg?sqp=-oaymwEcCPYBEIoBSFXyq4qpAw4IARUAAIhCGAFwAcABBg==&rs=AOn4CLByq4KB7O6ywGXuOXdzcnlv-s9C_Q&usqp=CBQ",
+          "height": 138,
+          "width": 246
+        },
+        {
+          "url": "https://i.ytimg.com/vi/0rW7Fbm4S7g/hqdefault.jpg?sqp=-oaymwEcCNACELwBSFXyq4qpAw4IARUAAIhCGAFwAcABBg==&rs=AOn4CLAf8rchfaEFzg4u4d1mSJ9zh7u4eg&usqp=CBQ",
+          "height": 188,
+          "width": 336
+        }
+      ]
+    }
+  ]
+}

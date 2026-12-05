@@ -10,6 +10,7 @@ import 'package:eclogae/ui/widgets/custom_widgets.dart';
 
 import '../lx_download_manager.dart';
 import '../lx_models.dart';
+import '../video/video_contracts.dart';
 import 'lx_cover_thumb.dart';
 
 class LxDownloadTaskCard extends StatelessWidget {
@@ -50,9 +51,10 @@ class LxDownloadTaskCard extends StatelessWidget {
     final play = onPlay;
     final locate = onLocateInLibrary;
     final resolvedSource = task.resolvedSource;
-    final sourceLabel = resolvedSource == null || resolvedSource == task.track.source
-        ? task.track.source.label
-        : '${task.track.source.label} → ${resolvedSource.label}';
+    final payload = task.payload;
+    final sourceLabel = resolvedSource == null || resolvedSource == task.musicTrack?.source
+        ? payload.sourceLabel
+        : '${payload.sourceLabel} → ${resolvedSource.label}';
 
     return NContainer(
       padding: const EdgeInsets.all(12),
@@ -72,15 +74,15 @@ class LxDownloadTaskCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              LxCoverThumb(url: task.track.picUrl, size: 50),
+              LxCoverThumb(url: payload.coverUrl, size: 50),
               const SizedBox(width: 9),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    NamidaText(task.track.name, style: NText.medium, maxLines: 1, overflow: TextOverflow.ellipsis),
-                    if (task.track.singer.isNotEmpty)
-                      NamidaText(task.track.singer, style: NText.small, maxLines: 1, overflow: TextOverflow.ellipsis),
+                    NamidaText(payload.displayTitle, style: NText.medium, maxLines: 1, overflow: TextOverflow.ellipsis),
+                    if (payload.displayArtist.isNotEmpty)
+                      NamidaText(payload.displayArtist, style: NText.small, maxLines: 1, overflow: TextOverflow.ellipsis),
                     const SizedBox(height: 3),
                     Wrap(
                       spacing: 6,
@@ -88,7 +90,19 @@ class LxDownloadTaskCard extends StatelessWidget {
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         NamidaText(sourceLabel, style: const NText(.small, size: .s11)),
-                        LxQualityBadge(quality: task.resolvedQuality ?? task.requestedQuality),
+                        if (payload is LxMusicPayload)
+                          LxQualityBadge(quality: task.resolvedQuality ?? task.requestedQuality)
+                        else
+                          DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: colors.onSurface.withOpacityExt(0.07),
+                              borderRadius: BorderRadius.circular(8.0.multipliedRadius),
+                            ),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                              child: NamidaText(payload.badgeLabel, style: const NText(.small, size: .s11), color: NColors.textSmall),
+                            ),
+                          ),
                       ],
                     ),
                   ],
@@ -103,7 +117,7 @@ class LxDownloadTaskCard extends StatelessWidget {
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
                   child: NamidaText(
-                    stage.label,
+                    task.stageLabel,
                     style: const NText(.small, size: .s11, weight: FontWeight.w700),
                     color: NColors.fixed(Color.alphaBlend(stageAccent.withOpacityExt(0.54), colors.onSurface)),
                   ),
@@ -207,7 +221,7 @@ class LxDownloadTaskCard extends StatelessWidget {
     final accent = current && failed ? colors.error : colors.primary;
     final status = past ? '已完成' : current ? (failed ? '失败' : '进行中') : '待处理';
     return Semantics(
-      label: '${stage.label}，$status',
+      label: '${task.labelForStage(stage)}，$status',
       excludeSemantics: true,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -221,7 +235,7 @@ class LxDownloadTaskCard extends StatelessWidget {
           ),
           const SizedBox(height: 4),
           NamidaText(
-            stage.label,
+            task.labelForStage(stage),
             style: NText(.small, size: .s10, weight: current ? FontWeight.w700 : null),
             color: current ? NColors.fixed(accent) : NColors.textSmall,
             textAlign: TextAlign.center,
@@ -245,7 +259,7 @@ class LxDownloadTaskCard extends StatelessWidget {
           borderRadius: BorderRadius.circular(3.0.multipliedRadius),
           color: colors.primary,
           backgroundColor: colors.primary.withOpacityExt(0.12),
-          semanticsLabel: task.stage.label,
+          semanticsLabel: task.stageLabel,
         ),
         const SizedBox(height: 4),
         Row(

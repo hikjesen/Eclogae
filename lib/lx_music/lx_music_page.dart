@@ -26,6 +26,8 @@ import 'lx_search_controller.dart';
 import 'lx_settings_page.dart';
 import 'lx_songlist_detail_page.dart';
 import 'lx_songlist_link_parser.dart';
+import 'video/video_naming.dart';
+import 'video/video_parse_page.dart';
 import 'widgets/lx_download_actions.dart';
 import 'widgets/lx_lyrics_sheet.dart';
 import 'widgets/lx_songlist_card.dart';
@@ -279,6 +281,12 @@ class _SearchSectionState extends State<_SearchSection> with WidgetsBindingObser
       ).navigate();
       return;
     }
+    final videoUrl = extractFirstUrl(keyword);
+    if (videoUrl != null) {
+      _search.onInputChanged(_search.submittedKeyword);
+      VideoParsePage(initialUrl: videoUrl, onOpenDownloads: widget.onShowDownloads).navigate();
+      return;
+    }
     _runHistoryAction(() => _search.submitSearch(keyword));
   }
 
@@ -399,6 +407,14 @@ class _SearchSectionState extends State<_SearchSection> with WidgetsBindingObser
                 title: source.label,
                 onTap: () => _setSource(source),
               ),
+            NamidaPopupItem(
+              icon: Broken.global,
+              title: VideoParsePage.title,
+              onTap: () {
+                _dismissDropdown();
+                VideoParsePage(onOpenDownloads: widget.onShowDownloads).navigate();
+              },
+            ),
           ],
           childBuilder: (openMenu) => Semantics(
             label: '选择搜索来源',

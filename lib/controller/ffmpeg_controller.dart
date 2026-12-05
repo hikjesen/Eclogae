@@ -51,6 +51,11 @@ class NamidaFFMPEG {
     return _executer.extractMetadata(path);
   }
 
+  Future<bool> executeVideoAudioRemux(List<String> args) => _executer.ffmpegExecute(args, noTimeout: true);
+
+  Future<bool> cropImageToCenterSquare({required String inputPath, required String outputPath}) =>
+      _executer.ffmpegExecute(['-i', inputPath, '-vf', r'crop=min(iw\,ih):min(iw\,ih)', '-frames:v', '1', '-q:v', '2', '-y', outputPath], noTimeout: true);
+
   Future<bool> ffmpegEditMetadata({
     required String path,
     MIFormatTags? oldTags,

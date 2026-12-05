@@ -9,7 +9,38 @@ permissions:
   contents: read
 
 jobs:
+  check:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: false
+          persist-credentials: false
+
+      - name: Initialize required submodules
+        run: git submodule update --init --remote --depth 1 external/party_relay
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version-file: pubspec.yaml
+          cache: true
+
+      - name: Resolve dependencies
+        run: flutter pub get
+
+      - name: Generate localizations
+        run: flutter gen-l10n
+
+      - name: Analyze Dart
+        run: dart analyze --no-fatal-warnings lib packages_compat
+
+      - name: Run targeted unit tests
+        run: flutter test test/pull_gesture_test.dart test/lx_download_queue_test.dart test/video_pipeline_test.dart test/lx_search_dropdown_test.dart
+
   build_android_arm64:
+    needs: check
     runs-on: ubuntu-22.04
     timeout-minutes: 45
 
@@ -57,12 +88,6 @@ jobs:
 
       - name: Generate localizations
         run: flutter gen-l10n
-
-      - name: Analyze Dart
-        run: dart analyze --no-fatal-warnings lib packages_compat
-
-      - name: Run targeted unit tests
-        run: flutter test test/pull_gesture_test.dart test/lx_download_queue_test.dart test/lx_search_dropdown_test.dart
 
       - name: Configure fixed Android signing
         env:
