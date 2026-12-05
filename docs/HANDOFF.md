@@ -1,10 +1,10 @@
-# Eclogae（原 Namida「在线曲库 & 悬浮歌词」）项目交接文档（Stage 0 ~ Stage 6.5 完成）
+# Eclogae（原 Namida「在线曲库 & 悬浮歌词」）项目交接文档（Stage 0 ~ Stage 7 & UX 综合修复完成）
 
-> **更新时间**：2026-11-26
+> **更新时间**：2026-12-05
 >
-> **当前分支**：`main`（已合入 Stage 0 ~ Stage 6.5 全部提交，里程碑 Tag：`v8.6.7-eclogae-stage6.5`）
+> **当前分支**：`feat/ux-fixes`（基于 `feat/stage7-comments` 切出，最新代码提交 `f7f7bc1e`；`main` 仍停留在 `0299fa4c`，待真机复测确认后一并合回 `main`）
 >
-> **当前状态**：✅ **Stage 0 ~ Stage 6.5 全部合并回 `main`**（**Eclogae** 独立身份 `com.wander.eclogae`、作者 `Hiko & Wan`、独立 CI 与翻译内置化均已落地并全绿产出 ARM64 APK）-> 下次会话优先处理 **3 项小修（见 §7.1）** -> **Stage 7（五平台原生评论区适配）** -> 后续阶段（上游插件自主化、吉祥物与图标重塑等，私有化延后至这些阶段之后）。
+> **当前状态**：✅ **Stage 0 ~ Stage 6.5 收尾小修 + Stage 7（五平台原生评论区）+ 本轮 4 项 UX 综合修复全部落地并 CI 全绿出包**（Run [47490605748](https://github.com/hikjesen/Eclogae/actions/runs/47490605748)，`dart analyze` + 21/21 单元测试通过，ARM64 APK `50,521,361 bytes`）-> 下次会话先按需合并 `feat/ux-fixes` 回 `main` -> 正式推进**新大拓展：新增下载方式** -> 后续阶段（上游插件自主化、吉祥物与图标重塑等，私有化延后至这些阶段之后）。
 
 ---
 
@@ -18,7 +18,7 @@
   - **原生平台通道**：`eclogae`、`eclogae/storage`、`eclogae/lx_bridge`、`eclogae/lx_events`、`eclogae/floating_lyrics`
 - **项目核心能力**：高定制化音乐播放器底座 + 「在线曲库」（多平台聚合/分源歌曲与歌单搜索、关键词联想、第三方 `.js` 自定义音源本地/URL 导入、主播放器原生在线试听含封面/双语歌词/边播边缓/波形条/单曲循环、多音质并发下载校验、内嵌标签封面与完整 `.lrc` 导出、歌单子文件夹归档与外部歌单链接直达导入）+ **Android 原生轻量悬浮歌词**（自由定制配色/描边/RGB与图片吸管取色、翻译/罗马音独立开关、4 键浮层控制、Android 12+ 锁定穿透、媒体通知栏自定义按钮与防锁死静默解锁通知）。
 - **本地工作区**：
-  - 主开发仓库：`d:\namida项目\namida`（当前分支 `main`，里程碑 Tag `v8.6.7-eclogae-stage6.5`，当前远端 `origin` = `https://github.com/hikjesen/namida.git`；**用户计划后续手动将 GitHub 仓库改名为 `Eclogae`**，若下次会话 push/gh 提示远端地址变更，先核对 `git remote -v` 并按需更新为新 URL）
+  - 主开发仓库：`d:\namida项目\namida`（当前分支 `feat/ux-fixes`，上游远端已更名为 `origin` = `https://github.com/hikjesen/Eclogae.git`；`main` 位于 `0299fa4c`，`feat/stage7-comments` 位于 `caceea23`）
   - 只读参考仓库：`d:\namida项目\lx-music-mobile`（分支 `feature/android-download-mvp`，远端 `https://github.com/hikjesen/lx-music-mobile.git`）
 - **开发与验收约束**：
   - 本机无 Flutter / Dart / Java 环境（仅安装有 `git`、`gh`、`node`、`npm`、`codex`），全程依赖 **GitHub Actions 免费构建**（`dart analyze` + ARM64 Release APK），用户下载 Artifact 到真机测试反馈。
@@ -43,20 +43,16 @@
 
 ## 3. Codex CLI 已验证调用方式（Windows）
 
-- **必须使用的二进制（重要）**：
-  - 系统 `PATH` 中的旧版 `codex.exe`（`v0.153.4`）在 ChatGPT 认证下调用 `gpt-6.2-sol` 会返回 HTTP 400。
-  - 必须显式调用 VS Code 扩展内置新版（`v0.171.0-alpha.13`）：
-    ```
-    C:\Users\HiKJeSen\.vscode\extensions\openai.chatgpt-26.1117.41037-win32-x64\bin\windows-x86_64\codex.exe
-    ```
-- **非交互调用模板**（非 TTY 下必须通过 stdin + 末尾 `-` 传参，避免挂起等待 stdin EOF）：
+- **已验证可用二进制**：
+  - 系统 `PATH` 中的 `codex.exe` 已升级至 **`v0.172.0`**（`C:\Users\HiKJeSen\AppData\Local\Programs\OpenAI\Codex\bin\codex.exe`），已实测可稳定调用 `gpt-6.2-sol` 与用户授权后的 `gpt-6.2-astra`。
+- **非交互调用模板**（非 TTY 下必须通过 stdin + 末尾 `-` 传参，避免挂起等待 stdin EOF；`gpt-6.2-astra` 须先获用户明确批准方可使用，额度耗尽时必须停下询问用户换号，严禁擅自切换或回退通道）：
   ```powershell
-  $codex = "C:\Users\HiKJeSen\.vscode\extensions\openai.chatgpt-26.1117.41037-win32-x64\bin\windows-x86_64\codex.exe"
+  $codex = "C:\Users\HiKJeSen\AppData\Local\Programs\OpenAI\Codex\bin\codex.exe"
   @'
   Read AGENTS.md and agent.md first. Strictly one-way execution; do NOT run git commit or git push.
   STRICT SCOPE: <明确文件/目录白名单>
   <清晰规格 + 反防御性编程约束>
-  '@ | & $codex exec --ephemeral -m gpt-6.2-sol -c model_reasoning_effort=high -c service_tier=default -s workspace-write -C "d:\namida项目\namida" -
+  '@ | & $codex exec --ephemeral -m gpt-6.2-sol -c model_reasoning_effort="high" -c service_tier="default" -s workspace-write -C "d:\namida项目\namida" -
   ```
 - **注意事项**：
   - 推理强度仅用 `high` / `xhigh` / `max`；显式保持 `service_tier=default`（严禁开启 `fast`）。
@@ -82,7 +78,9 @@
 | **Stage 5（歌单体验与缓存修复）** | `feat/lx-stage5-fixes` (`54613a3c`) -> `main` (`v8.6.7-lx-stage5`) | [45757092704](https://github.com/hikjesen/namida/actions/runs/45757092704) (`17m35s`) | `50,781,361 bytes` | ✅ 歌单子文件夹归档、递归防重、音频后缀对齐、封面缓存清理、大歌单分页下载、外部链接直达导入通过 |
 | **Stage 6（Android 原生悬浮歌词）** | `feat/lx-stage6-floating-lyrics` (`52faf3be`) | [45799484707](https://github.com/hikjesen/namida/actions/runs/45799484707) (`19m24s`) | `50,821,387 bytes` | ✅ 原生 Kotlin `TYPE_APPLICATION_OVERLAY` 悬浮窗、4 键浮层、Android 12+ 锁定穿透、媒体通知双键与解锁兜底 |
 | **Stage 6 R2（横屏/省电/取色/双语拆分）** | `feat/lx-stage6-floating-lyrics` (`a0a82026`) -> `main` (`v8.6.7-lx-stage6`) | [45808913273](https://github.com/hikjesen/namida/actions/runs/45808913273) (`15m22s`) | `50,836,243 bytes` | ✅ 横屏顶部全屏边界、隐身保活减少系统通知重弹、四重省电、8–34 sp / 2–8 行、翻译/罗马音拆分、RGB 与吸管取色全通过 |
-| **Stage 6.5（Eclogae 独立化重塑）** | `feat/stage6.5-eclogae-rebrand` (`7f36fd8b`) -> `main` (`v8.6.7-eclogae-stage6.5`) | [45819402466](https://github.com/hikjesen/namida/actions/runs/45819402466) (`15m26s`) | `50,554,751 bytes` (`eclogae-arm64-apk`) | ✅ 独立包名 `com.wander.eclogae`、Dart 包 `eclogae`、作者 `Hiko & Wan`、30 份翻译内置、隐藏在线一起听、独立 CI 全绿并已合入 `main`（3 项细节小修留待下次会话） |
+| **Stage 6.5（Eclogae 独立化重塑）** | `feat/stage6.5-eclogae-rebrand` (`7f36fd8b`) -> `main` (`v8.6.7-eclogae-stage6.5`) | [45819402466](https://github.com/hikjesen/Eclogae/actions/runs/45819402466) (`15m26s`) | `50,554,751 bytes` (`eclogae-arm64-apk`) | ✅ 独立包名 `com.wander.eclogae`、Dart 包 `eclogae`、作者 `Hiko & Wan`、30 份翻译内置、隐藏在线一起听、独立 CI 全绿并已合入 `main` |
+| **Stage 7（五平台原生评论区 + 6.5 收尾）** | `feat/stage7-comments` (`767bc948`..`caceea23`) | [46634095462](https://github.com/hikjesen/Eclogae/actions/runs/46634095462) | ARM64 APK | ✅ Eclogae 存储目录、移除关于页许可入口、版本升至 `1.0.1`、五平台原生评论区/跨源匹配/紧凑顶栏/阅读位置记忆全绿 |
+| **UX 综合修复（4 项修复 + 依赖锁版本）** | `feat/ux-fixes` (`a1fcac12`, `f7f7bc1e`) | [47490605748](https://github.com/hikjesen/Eclogae/actions/runs/47490605748) (`16m51s`) | `50,521,361 bytes` (`eclogae-arm64-apk`) | ✅ 统一 Material 下拉刷新引擎、歌单目录级判重与批次串行保序、搜索下拉历史与全屏收起、主设置 5 按钮合一排、21/21 单测全绿并获用户审阅通过 |
 
 ### 4.2 统一固定签名与 CI（已切换至 Eclogae 独立工作流）
 - 已配置 GitHub Actions Secrets：`LX_ANDROID_KEYSTORE_B64`、`LX_ANDROID_KEY_PROPERTIES_B64`（PKCS12 Keystore，本地私钥生成后已销毁、永不入库）。
@@ -119,6 +117,22 @@
 - **界面去上游化**：`about_page.dart` 改为 **Eclogae / Hiko & Wan** 并移除上游社交/捐赠/开发卡片与头像抓取；`version_controller.dart` 禁用上游 GitHub Release 检查；**在线一起听（Online Party）**入口从侧边栏、资料库标签设置、顶栏、设置建议、YouTube 队列与邀请链接全面隐藏；Manifest 移除 Party/Patreon/Discord 深链过滤。
 - **按约定暂保留（留待后续专门阶段改造）**：内置罗马音词典下载包地址（`https://files.namida.app/romanization_v1.zip`）、现有应用图标与吉祥物（Jellyda / Namiween）、`pubspec.yaml` 中上游 Git 插件依赖以及 `external/party_relay` 子模块。
 
+### 5.6 Stage 7 & UX 综合修复（当前位于 `feat/ux-fixes`，待合回 `main`）
+- **Stage 7 五平台原生评论区**（`lib/lx_music/lx_comment_page.dart`、`lx_comment_match_store.dart`、`widgets/lx_comment_tile.dart`）：支持五平台热门/最新评论、跨源自动匹配、紧凑单行头栏、设置弹窗、回顶 FAB 与阅读位置恢复；同步完成 Eclogae 存储目录名、移除关于页许可入口及版本升至 `1.0.1+261120141`。
+- **全应用统一 Material 下拉刷新引擎**（`lib/base/pull_refresh_core.dart`、`lib/base/pull_to_refresh.dart`、`test/pull_gesture_test.dart`）：
+  - 抽象单一纯 Dart 状态机 `PullGesture` + `PullIndicatorController` + `PullRefreshIndicatorLayer`（基于官方 `RefreshProgressIndicator`）+ `EclogaeRefresh`。
+  - 基于原始指针位移 `80dp` 触发（12dp 51° 方向锁、过拉 30dp 渐近阻尼、0.85 触觉迟滞、先算触发再收回修复“减弱动画”失效、监听 `ScrollNotification` + `ScrollMetricsNotification` 防切列表 `_isAtTop` 过期），彻底绕开全局 `BouncingScrollPhysicsModified` 导致的 ~64% 屏高长距离陷阱。
+  - `PullToRefreshMixin` 保持原公开签名与 `tracks_page` 的 `refreshAnimation` 联动不变，12+ 旧页自动生效；在线曲库 3 页（`lx_music_page.dart`、`lx_songlist_detail_page.dart`、`lx_comment_page.dart`）统一替换为 `EclogaeRefresh`。
+- **在线曲库目录级判重与歌单保序下载**（`lib/lx_music/lx_download_manager.dart`、`lx_models.dart`、`widgets/lx_download_actions.dart`、`lx_settings_page.dart`、`lx_songlist_detail_page.dart`、`lx_preview_player.dart`、`test/lx_download_queue_test.dart`）：
+  - 一次递归扫描建立 `_existingFilesByDir`（下载判重、歌单勾选与已完成任务徽章按目标目录精确匹配）与 `_existingFilesAnyDir`（仅在线试听复用本地音频）双索引；落盘、判重、徽章统一复用 `resolveTargetDir()`。
+  - 修复 `[...fresh, ...onDisk]` 导致重复项被挪到队尾的 Bug；新增设置项「歌单强制按歌单顺序下载」（`forceSonglistOrder`，默认开启），采用批次级 `batchId` 串行调度（同批次并发 1，不阻塞单曲与其他歌单，失败不阻塞后续，手动重试保留 `batchId`）。
+- **在线曲库搜索下拉历史 & 全屏失焦收起**（`lib/lx_music/lx_music_page.dart`、`lx_search_controller.dart`、`lx_user_api_store.dart`、`lib/controller/navigator_controller.dart`、`test/lx_search_dropdown_test.dart`）：
+  - 搜索历史上限提至 30 条；纯函数 `resolveDropdownKind` 推导下拉态（初始首页保留标签墙且不重弹下拉，搜完后空框聚焦弹出可下滑历史列表，头部带「清空」且单条支持 `×` 删除并保焦）。
+  - 删除 `ModalBarrier`，采用 `TextField.onTapOutside` + `TextFieldTapRegion`（包裹输入框、清空 `×` 与下拉浮层）+ `View.of(context)` 120ms 键盘收起监听 + `NamidaNavigator.popPage()` 中 `RouteType.YOUTUBE_HOME` 返回键钩子。
+- **主设置页顶部 5 快捷按钮合一排**（`lib/ui/pages/settings_page.dart`）：
+  - 添加文件夹、刷新曲库、同步、睡眠定时器、声音控制收敛为单行 5 个 `Expanded` 等宽纯图标（宽屏限 520dp）；睡眠定时激活态仅做图标主题色高亮 + 7dp 圆点角标 + tooltip 展示剩余时长。
+- **CI 增量保障**：`.github/workflows/android-eclogae-build.yml` 在 `Analyze Dart` 后接入 3 份新增单测（`flutter test test/pull_gesture_test.dart test/lx_download_queue_test.dart test/lx_search_dropdown_test.dart`）。
+
 ---
 
 ## 6. 关键已核验技术备忘（避免踩坑）
@@ -132,24 +146,27 @@
    - **横屏顶部自由摆放**：API 30+ 设 `params.fitInsetsTypes = 0` + `LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS` + `maximumWindowMetrics.bounds`。
    - **抑制系统悬浮权限通知频繁重弹**：用 1×1 `alpha = 0f` + `FLAG_NOT_TOUCHABLE` 的 `suppressed` 保活态替代 `removeView`/`addView`。
    - **省电四要素**：息屏广播同步停推、200ms 行号短路、单次跑马灯 ~30fps 节流、描边时关闭冗余 `setShadowLayer`。
-6. **CI 监控**：代理环境下 `gh run watch` 偶发 `wsarecv` 断开，用 `gh run view --json status,conclusion,jobs` 配合定时检查即可稳定跟踪。
+6. **切勿在子页面嵌套 Flutter `PopScope(canPop: false)`**：`MainPage` 顶层使用旧版 `NamidaPopScope`（`WillPopScope`），同路由混用 `PopScope` 会触发 Flutter 运行时断言崩溃；返回键拦截统一挂在 `NamidaNavigator.popPage()`。
+7. **上游 `media_kit_video` 版本锁定**：`pubspec.yaml` 中 `media_kit_video` 已固定至 `ref: aeb1a71eba70b673d6edac5f96cdc3c18b19ac0b`，因上游 `MSOB7YY/media-kit` 在 `b20d9f34` 迁向 AGP 9（`AndroidLibrarySourceSet`）会破坏本项目 AGP 8 构建；未来若升级 AGP 9 前勿随意取消锁定。
+8. **CI 监控**：代理环境下 `gh run watch` 偶发断开，可用 `gh run view --json status,conclusion,jobs` 兜底查看。
 
 ---
 
 ## 7. 后续演进路线图与下次会话待办
 
-### 7.1 下次会话优先处理（Stage 6.5 收尾小修，建议合并至一个短分支或并入 Stage 7 前置提交）
-1. **修复首次打开建立索引库时默认扫描 `Namida` 文件夹的问题**：排查初始化默认扫描目录 / 索引器默认路径（先核验 `lib/controller/indexer_controller.dart`、`lib/core/app_dirs.dart` / `constants.dart` 及首次引导页代码），避免首次建库仍出现 `namida` 目录并展示旧名称。
-2. **移除关于页应用版本旁的「许可（License）」按钮**：清理 `lib/ui/pages/about_page.dart` 中应用版本旁边的开源许可入口（个人自用项目无需展示）。
-3. **版本号切换至独立语义版本 `1.0.1`**：将 `pubspec.yaml` 中的 `version` 从 `8.6.7+...` 调整为 `1.0.1+<更高或递增的 versionCode>`（**注意 Android `versionCode` 必须严格大于当前已安装版本的 `versionCode`，否则无法覆盖安装！** 修改前务必先核验 `pubspec.yaml` 与 `android/app/build.gradle.kts` 的 `versionCode` 计算逻辑）。
+### 7.1 下次会话优先处理
+1. **收口合并分支（若真机验收无额外微调）**：将 `feat/ux-fixes`（已包含 Stage 6.5 收尾、Stage 7 评论区与本轮 4 项 UX 修复）合并回 `main` 并清理临时分支。
+2. **启动大拓展：新增新的下载方式**：用户已明确本轮 Bug 修复完成后立即推进该功能；建议开局走 `/grill-me` 明确下载渠道/协议/交互与目录策略，再视复杂度决定是否走 `ask-claude` 架构把关后派发 Codex 施工。
 
 ### 7.2 阶段性规划
 - [x] **Stage 0 ~ Stage 6.5 合并回 `main`**：已 fast-forward 合并并打 Tag `v8.6.7-eclogae-stage6.5`。
-- [ ] **GitHub 仓库改名（用户手动操作）**：用户计划手动将当前仓库重命名为 `Eclogae` 并删除旧同名仓库。
-- [ ] **Stage 6.5 收尾小修（§7.1 三项）**。
-- [ ] **Stage 7：五平台原生评论区适配**
-  - 复用 `lx-music-mobile` 五平台 `comment.js` 经 `tools/lx_music_sdk/entry.js` 导出评论 RPC，并以原生毛玻璃面板呈现热门/最新评论与分页加载。
-- [ ] **Stage 8+（待细化，私有化延后至这些阶段之后）**：
+- [x] **GitHub 仓库改名为 `hikjesen/Eclogae`**。
+- [x] **Stage 6.5 收尾小修（Eclogae 存储目录、去关于页许可入口、版本升至 `1.0.1`）**（在 `feat/stage7-comments` -> `feat/ux-fixes` 中）。
+- [x] **Stage 7：五平台原生评论区适配**（在 `feat/stage7-comments` -> `feat/ux-fixes` 中）。
+- [x] **UX 综合修复（统一 Material 下拉刷新、目录级判重与歌单保序、搜索历史下拉与全屏收起、设置页 5 按钮合一排）**（`feat/ux-fixes` CI 全绿，审阅通过）。
+- [ ] **合并 `feat/ux-fixes` 回 `main`**。
+- [ ] **Stage 8：新增新的下载方式**（下轮对话首要主线）。
+- [ ] **Stage 9+（待细化，私有化延后至这些阶段之后）**：
   - 自主化/替换 `pubspec.yaml` 中仍指向 `MSOB7YY` 的上游 Git 插件与 `external/party_relay`、罗马音词典托管；
   - 替换应用图标、启动图标别名与吉祥物（Jellyda / Namiween）；
   - 按需增强：Android 息屏大批量下载前台保活 Service、歌单广场 / 排行榜浏览；
