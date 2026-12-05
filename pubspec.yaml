@@ -167,6 +167,7 @@ dependencies:
     git:
       url: https://github.com/MSOB7YY/media-kit
       path: media_kit_video
+      ref: aeb1a71eba70b673d6edac5f96cdc3c18b19ac0b # -- pin pre-AGP9 commit (b20d9f34 breaks AGP 8)
   media_kit_libs_linux: ^1.2.1
   media_kit_libs_macos_video:
     git:
