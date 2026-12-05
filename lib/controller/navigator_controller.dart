@@ -32,6 +32,7 @@ import 'package:eclogae/core/themes.dart';
 import 'package:eclogae/core/translations/language.dart';
 import 'package:eclogae/core/ui_scale.dart';
 import 'package:eclogae/core/utils.dart';
+import 'package:eclogae/lx_music/lx_search_controller.dart';
 import 'package:eclogae/ui/widgets/animated_widgets.dart';
 import 'package:eclogae/ui/widgets/custom_widgets.dart';
 import 'package:eclogae/ui/widgets/inner_drawer.dart';
@@ -742,6 +743,8 @@ class NamidaNavigator {
         PlaylistController.inst.resetCanReorder();
       } else if (route == RouteType.YOUTUBE_PLAYLIST_SUBPAGE || route == RouteType.YOUTUBE_LIKED_SUBPAGE) {
         YoutubePlaylistController.inst.resetCanReorder();
+      } else if (route == RouteType.YOUTUBE_HOME && LxSearchController.inst.dismissDropdownOnBack()) {
+        return;
       }
     }
 

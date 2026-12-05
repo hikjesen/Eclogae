@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import 'package:eclogae/base/pull_refresh_core.dart';
 import 'package:eclogae/class/route.dart';
 import 'package:eclogae/class/track.dart';
 import 'package:eclogae/controller/navigator_controller.dart';
@@ -544,7 +545,7 @@ class _LxCommentPageState extends State<LxCommentPage> with SingleTickerProvider
     final track = _match!;
     final feed = _feeds[index];
     if (feed.pendingOffset case final offset?) _restoreAfterLayout(track, index, feed, offset);
-    return RefreshIndicator(
+    return EclogaeRefresh(
       onRefresh: () => _refresh(track, index),
       child: NotificationListener<ScrollNotification>(
         onNotification: (notification) {

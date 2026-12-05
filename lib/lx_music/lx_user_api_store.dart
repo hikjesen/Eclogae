@@ -8,7 +8,7 @@ import 'package:uuid/uuid.dart';
 import 'lx_models.dart';
 
 class LxUserApiStore {
-  static const maxSearchHistory = 15;
+  static const maxSearchHistory = 30;
 
   static final _headerPattern = RegExp(r'^/\*[\s\S]+?\*/');
   static final _fieldPattern = RegExp(r'^\s*(?:\*\s*)?@(\w+)\s+(.+)$');

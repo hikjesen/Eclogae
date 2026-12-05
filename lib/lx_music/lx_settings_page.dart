@@ -452,6 +452,14 @@ class _LxSettingsPageState extends State<LxSettingsPage> with SingleTickerProvid
                 save(options.copyWith(archiveSonglistToSubfolder: next));
               },
             ),
+            CustomSwitchListTile(
+              title: '歌单强制按歌单顺序下载',
+              icon: Broken.sort,
+              subtitle: '开启后从歌单批量下载时逐首按序落盘，不受并行下载数量影响',
+              value: options.forceSonglistOrder,
+              enabled: canEdit,
+              onChanged: (current) => save(options.copyWith(forceSonglistOrder: !current)),
+            ),
             CustomListTile(
               title: '默认音质',
               icon: Broken.sound,

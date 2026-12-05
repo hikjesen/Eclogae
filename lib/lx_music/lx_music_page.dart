@@ -1,5 +1,9 @@
+import 'dart:async';
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
+import 'package:eclogae/base/pull_refresh_core.dart';
 import 'package:eclogae/class/route.dart';
 import 'package:eclogae/class/track.dart';
 import 'package:eclogae/controller/navigator_controller.dart';
@@ -147,11 +151,14 @@ class _SearchSection extends StatefulWidget {
   State<_SearchSection> createState() => _SearchSectionState();
 }
 
-class _SearchSectionState extends State<_SearchSection> {
+class _SearchSectionState extends State<_SearchSection> with WidgetsBindingObserver {
   final _search = LxSearchController.inst;
   final _downloads = LxDownloadManager.inst;
   final _preview = LxPreviewPlayer.inst;
   final _focusNode = FocusNode();
+  late final _backDismissHandler = _handleBackDismiss;
+  double _lastKeyboardInset = 0;
+  Timer? _keyboardDismissTimer;
   final _selected = <String>{};
   late final TextEditingController _keyword;
   late final _trackChanges = Listenable.merge([_downloads.tasksNotifier, _downloads.existingFilesVersion]);
@@ -174,12 +181,17 @@ class _SearchSectionState extends State<_SearchSection> {
     _pendingOffset = _savedOffset;
     _search.addListener(_onSearchChanged);
     _focusNode.addListener(_onFocusChanged);
+    WidgetsBinding.instance.addObserver(this);
+    _search.registerBackDismissDropdown(_backDismissHandler);
     _restoreScroll();
     _runHistoryAction(_search.ensureHistoryLoaded);
   }
 
   @override
   void dispose() {
+    _keyboardDismissTimer?.cancel();
+    _search.unregisterBackDismissDropdown(_backDismissHandler);
+    WidgetsBinding.instance.removeObserver(this);
     _search.removeListener(_onSearchChanged);
     _focusNode.dispose();
     _keyword.dispose();
@@ -220,17 +232,32 @@ class _SearchSectionState extends State<_SearchSection> {
     });
   }
 
-  void _onFocusChanged() {
-    if (_focusNode.hasFocus) {
-      setState(() {});
-    } else {
-      _search.setTipsVisible(false);
+  @override
+  void didChangeMetrics() {
+    final inset = View.of(context).viewInsets.bottom;
+    if (inset > 0) {
+      _keyboardDismissTimer?.cancel();
+    } else if (_lastKeyboardInset > 0 && inset == 0 && _focusNode.hasFocus) {
+      _keyboardDismissTimer?.cancel();
+      _keyboardDismissTimer = Timer(const Duration(milliseconds: 120), () {
+        if (!mounted) return;
+        if (_focusNode.hasFocus && View.of(context).viewInsets.bottom == 0) _dismissDropdown();
+      });
     }
+    _lastKeyboardInset = inset;
   }
 
-  void _dismissTips() {
+  void _onFocusChanged() => setState(() {});
+
+  bool _handleBackDismiss() {
+    if (!_focusNode.hasFocus) return false;
+    _dismissDropdown();
+    return true;
+  }
+
+  void _dismissDropdown() {
+    _keyboardDismissTimer?.cancel();
     _focusNode.unfocus();
-    _search.setTipsVisible(false);
   }
 
   Future<void> _runHistoryAction(Future<void> Function() action) async {
@@ -242,11 +269,10 @@ class _SearchSectionState extends State<_SearchSection> {
   }
 
   void _submit(String keyword) {
-    _dismissTips();
+    _dismissDropdown();
     final link = parseSonglistLink(keyword);
     if (link != null) {
       _search.onInputChanged(_search.submittedKeyword);
-      _search.setTipsVisible(false);
       LxSonglistDetailPage(
         songlist: LxSonglist(id: link.url, name: '${link.platform.label}歌单', source: link.platform),
         onOpenDownloads: widget.onShowDownloads,
@@ -257,7 +283,7 @@ class _SearchSectionState extends State<_SearchSection> {
   }
 
   void _setSource(LxSearchSource source) {
-    _dismissTips();
+    _dismissDropdown();
     if (source == _search.source) return;
     _search.songsScrollOffset = 0;
     _search.songlistsScrollOffset = 0;
@@ -285,6 +311,13 @@ class _SearchSectionState extends State<_SearchSection> {
   Widget build(BuildContext context) {
     final colors = NColorsData.of(context);
     final result = _result;
+    final dropdownKind = LxSearchController.resolveDropdownKind(
+      hasFocus: _focusNode.hasFocus,
+      inputText: _keyword.text,
+      submittedKeyword: _search.submittedKeyword,
+      tips: _search.tips,
+      history: _search.history,
+    );
     return Column(
       children: [
         Padding(
@@ -302,7 +335,7 @@ class _SearchSectionState extends State<_SearchSection> {
                         label: mode.label,
                         selected: _search.mode == mode,
                         onTap: () {
-                          _dismissTips();
+                          _dismissDropdown();
                           _search.setMode(mode);
                         },
                       ),
@@ -319,27 +352,29 @@ class _SearchSectionState extends State<_SearchSection> {
               fit: StackFit.expand,
               children: [
                 _buildResults(result, constraints.maxWidth >= 600 ? 4 : 3),
-                if (_focusNode.hasFocus && _search.tipsVisible && _search.tips.isNotEmpty) ...[
-                  ModalBarrier(
-                    color: colors.onSurface.withOpacityExt(0.08),
-                    dismissible: true,
-                    onDismiss: _dismissTips,
-                    semanticsLabel: '关闭搜索建议',
-                  ),
+                if (dropdownKind != LxSearchDropdownKind.none)
                   PositionedDirectional(
                     top: 0,
                     start: 12,
                     end: 12,
                     child: TextFieldTapRegion(
-                      child: ConstrainedBox(
+                      child: NContainer(
+                        clipBehavior: Clip.antiAlias,
+                        decoration: _dropdownDecoration,
                         constraints: BoxConstraints(
-                          maxHeight: (constraints.maxHeight - MediaQuery.viewInsetsOf(context).bottom).clamp(0.0, 280.0).toDouble(),
+                          maxHeight: math.min(312.0, (constraints.maxHeight - MediaQuery.viewInsetsOf(context).bottom).clamp(0.0, double.infinity).toDouble()),
                         ),
-                        child: _TipList(tips: _search.tips, onTap: _submit),
+                        child: dropdownKind == LxSearchDropdownKind.tips
+                            ? _TipList(tips: _search.tips, onTap: _submit)
+                            : _HistoryDropdownList(
+                                history: _search.history,
+                                onTap: _submit,
+                                onClear: () => _runHistoryAction(_search.clearHistory),
+                                onRemove: (keyword) => _runHistoryAction(() => _search.removeHistory(keyword)),
+                              ),
                       ),
                     ),
                   ),
-                ],
               ],
             ),
           ),
@@ -390,7 +425,7 @@ class _SearchSectionState extends State<_SearchSection> {
             textInputAction: TextInputAction.search,
             onChanged: _search.onInputChanged,
             onSubmitted: _submit,
-            onTap: () => _search.setTipsVisible(true),
+            onTapOutside: (_) => _dismissDropdown(),
             style: NText.medium.of(context),
             decoration: InputDecoration(
               hintText: _showSongs ? '搜索歌曲、歌手' : '搜索歌单',
@@ -405,15 +440,18 @@ class _SearchSectionState extends State<_SearchSection> {
           ),
         ),
         if (_keyword.text.isNotEmpty)
-          NamidaIconButton(
-            icon: Broken.close_circle,
-            iconSize: 17,
-            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 11),
-            tooltip: () => '清空关键词',
-            onPressed: () {
-              _keyword.clear();
-              _search.onInputChanged('');
-            },
+          TextFieldTapRegion(
+            child: NamidaIconButton(
+              icon: Broken.close_circle,
+              iconSize: 17,
+              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 11),
+              tooltip: () => '清空关键词',
+              onPressed: () {
+                _keyword.clear();
+                _search.onInputChanged('');
+                _focusNode.requestFocus();
+              },
+            ),
           ),
         NamidaIconButton(
           icon: Broken.search_normal_1,
@@ -468,12 +506,13 @@ class _SearchSectionState extends State<_SearchSection> {
     final tracks = _search.songState.items;
     final songlists = _search.songlistState.items;
     final showSourceBadge = _search.source == LxSearchSource.all;
-    return RefreshIndicator(
+    return EclogaeRefresh(
+      enabled: hasQuery,
       onRefresh: _search.refresh,
       child: NotificationListener<ScrollNotification>(
         onNotification: (notification) {
           if (notification.depth != 0 || key != _scrollKey) return false;
-          if (notification is ScrollStartNotification && notification.dragDetails != null) _dismissTips();
+          if (notification is ScrollStartNotification && notification.dragDetails != null) _dismissDropdown();
           if (hasQuery && _pendingOffset == null) {
             final metrics = notification.metrics;
             if (notification is ScrollUpdateNotification) {
@@ -668,6 +707,13 @@ class _SearchSectionState extends State<_SearchSection> {
   }
 }
 
+BoxDecoration _dropdownDecoration(NColorsData colors) => BoxDecoration(
+  color: Color.alphaBlend(colors.cardTheme, colors.scaffold),
+  border: Border.all(color: colors.onSurface.withOpacityExt(0.10)),
+  borderRadius: BorderRadius.circular(14.0.multipliedRadius),
+  boxShadow: [BoxShadow(color: colors.shadow.withOpacityExt(0.18), blurRadius: 16, offset: const Offset(0, 4))],
+);
+
 class _TipList extends StatelessWidget {
   const _TipList({required this.tips, required this.onTap});
 
@@ -675,34 +721,97 @@ class _TipList extends StatelessWidget {
   final ValueChanged<String> onTap;
 
   @override
-  Widget build(BuildContext context) => NContainer(
-    clipBehavior: Clip.antiAlias,
-    decoration: (colors) => BoxDecoration(
-      color: Color.alphaBlend(colors.cardTheme, colors.scaffold),
-      border: Border.all(color: colors.onSurface.withOpacityExt(0.10)),
-      borderRadius: BorderRadius.circular(14.0.multipliedRadius),
-      boxShadow: [BoxShadow(color: colors.shadow.withOpacityExt(0.18), blurRadius: 16, offset: const Offset(0, 4))],
-    ),
-    child: ListView.builder(
-      primary: false,
-      shrinkWrap: true,
-      padding: const EdgeInsets.symmetric(vertical: 3),
-      itemCount: tips.length,
-      itemBuilder: (context, index) {
-        final tip = tips[index];
-        return NamidaInkWell(
-          onTap: () => onTap(tip),
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-          child: Row(
-            children: [
-              const NIcon(Broken.search_normal_1, size: 16),
-              const SizedBox(width: 9),
-              Expanded(child: NamidaText(tip, style: NText.medium, maxLines: 1, overflow: TextOverflow.ellipsis)),
-            ],
+  Widget build(BuildContext context) => ListView.builder(
+    primary: false,
+    shrinkWrap: true,
+    padding: const EdgeInsets.symmetric(vertical: 3),
+    itemCount: tips.length,
+    itemBuilder: (context, index) {
+      final tip = tips[index];
+      return NamidaInkWell(
+        onTap: () => onTap(tip),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+        child: Row(
+          children: [
+            const NIcon(Broken.search_normal_1, size: 16),
+            const SizedBox(width: 9),
+            Expanded(child: NamidaText(tip, style: NText.medium, maxLines: 1, overflow: TextOverflow.ellipsis)),
+          ],
+        ),
+      );
+    },
+  );
+}
+
+class _HistoryDropdownList extends StatelessWidget {
+  const _HistoryDropdownList({required this.history, required this.onTap, required this.onClear, required this.onRemove});
+
+  final List<String> history;
+  final ValueChanged<String> onTap;
+  final VoidCallback onClear;
+  final ValueChanged<String> onRemove;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      const headerHeight = 44.0;
+      if (constraints.maxHeight < headerHeight + 1) return const SizedBox.shrink();
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SizedBox(
+            height: headerHeight,
+            child: Padding(
+              padding: const EdgeInsetsDirectional.only(start: 12, end: 4),
+              child: Row(
+                children: [
+                  const Expanded(child: NamidaText('最近搜索', style: NText.medium)),
+                  TextButton(onPressed: onClear, child: const Text('清空')),
+                ],
+              ),
+            ),
           ),
-        );
-      },
-    ),
+          const Divider(height: 1),
+          Flexible(
+            child: ListView.builder(
+              primary: false,
+              shrinkWrap: true,
+              padding: EdgeInsets.zero,
+              itemExtent: 46,
+              itemCount: history.length,
+              itemBuilder: (context, index) {
+                final keyword = history[index];
+                return Row(
+                  children: [
+                    Expanded(
+                      child: NamidaInkWell(
+                        height: 46,
+                        onTap: () => onTap(keyword),
+                        padding: const EdgeInsetsDirectional.only(start: 12),
+                        child: Row(
+                          children: [
+                            const NIcon(Broken.clock, size: 16),
+                            const SizedBox(width: 9),
+                            Expanded(child: NamidaText(keyword, style: NText.medium, maxLines: 1, overflow: TextOverflow.ellipsis)),
+                          ],
+                        ),
+                      ),
+                    ),
+                    NamidaIconButton(
+                      icon: Broken.close_circle,
+                      iconSize: 16,
+                      padding: const EdgeInsets.all(14),
+                      tooltip: () => '移除搜索记录',
+                      onPressed: () => onRemove(keyword),
+                    ),
+                  ],
+                );
+              },
+            ),
+          ),
+        ],
+      );
+    },
   );
 }
 

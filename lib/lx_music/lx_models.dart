@@ -388,6 +388,7 @@ class LxDownloadSettings {
   const LxDownloadSettings({
     this.downloadDir,
     this.archiveSonglistToSubfolder = true,
+    this.forceSonglistOrder = true,
     this.preferredQuality = 'flac',
     this.previewQuality = '320k',
     this.autoSwitchSource = true,
@@ -406,6 +407,7 @@ class LxDownloadSettings {
 
   final String? downloadDir;
   final bool archiveSonglistToSubfolder;
+  final bool forceSonglistOrder;
   final String preferredQuality;
   final String previewQuality;
   final bool autoSwitchSource;
@@ -441,6 +443,7 @@ class LxDownloadSettings {
   LxDownloadSettings copyWith({
     Object? downloadDir = _unchanged,
     bool? archiveSonglistToSubfolder,
+    bool? forceSonglistOrder,
     String? preferredQuality,
     String? previewQuality,
     bool? autoSwitchSource,
@@ -454,6 +457,7 @@ class LxDownloadSettings {
   }) => LxDownloadSettings(
     downloadDir: identical(downloadDir, _unchanged) ? this.downloadDir : downloadDir as String?,
     archiveSonglistToSubfolder: archiveSonglistToSubfolder ?? this.archiveSonglistToSubfolder,
+    forceSonglistOrder: forceSonglistOrder ?? this.forceSonglistOrder,
     preferredQuality: preferredQuality ?? this.preferredQuality,
     previewQuality: previewQuality ?? this.previewQuality,
     autoSwitchSource: autoSwitchSource ?? this.autoSwitchSource,
@@ -469,6 +473,7 @@ class LxDownloadSettings {
   factory LxDownloadSettings.fromJson(Map<String, dynamic> json) => LxDownloadSettings(
     downloadDir: json['downloadDir'] as String?,
     archiveSonglistToSubfolder: json['archiveSonglistToSubfolder'] as bool? ?? true,
+    forceSonglistOrder: json['forceSonglistOrder'] as bool? ?? true,
     preferredQuality: json['preferredQuality'] as String? ?? 'flac',
     previewQuality: qualityOptions.contains(json['previewQuality']) ? json['previewQuality'] as String : '320k',
     autoSwitchSource: json['autoSwitchSource'] as bool? ?? true,
@@ -484,6 +489,7 @@ class LxDownloadSettings {
   Map<String, dynamic> toJson() => {
     'downloadDir': downloadDir,
     'archiveSonglistToSubfolder': archiveSonglistToSubfolder,
+    'forceSonglistOrder': forceSonglistOrder,
     'preferredQuality': preferredQuality,
     'previewQuality': previewQuality,
     'autoSwitchSource': autoSwitchSource,
@@ -519,6 +525,7 @@ class LxDownloadTask {
     required this.requestedQuality,
     required this.createdAt,
     this.subfolderName,
+    this.batchId,
     this.stage = LxDownloadStage.queued,
     this.resolvedQuality,
     this.resolvedSource,
@@ -537,6 +544,7 @@ class LxDownloadTask {
   final LxTrack track;
   final String requestedQuality;
   final String? subfolderName;
+  final String? batchId;
   final LxDownloadStage stage;
   final String? resolvedQuality;
   final LxPlatform? resolvedSource;
@@ -580,6 +588,7 @@ class LxDownloadTask {
     requestedQuality: requestedQuality ?? this.requestedQuality,
     createdAt: createdAt,
     subfolderName: subfolderName,
+    batchId: batchId,
     stage: stage ?? this.stage,
     resolvedQuality: resolvedQuality ?? this.resolvedQuality,
     resolvedSource: resolvedSource ?? this.resolvedSource,

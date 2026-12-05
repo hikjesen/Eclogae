@@ -51,6 +51,8 @@ class LxPagedState<T> {
 
 typedef _SearchPage<T> = ({List<T> items, int total, int limit, int maxPage});
 
+enum LxSearchDropdownKind { none, tips, history }
+
 class LxSearchController extends ChangeNotifier {
   LxSearchController._();
 
@@ -66,7 +68,7 @@ class LxSearchController extends ChangeNotifier {
   String _submittedKeyword = '';
   List<String> _history = const [];
   List<String> _tips = const [];
-  bool _tipsVisible = false;
+  bool Function()? _onBackDismissDropdown;
 
   LxSearchMode get mode => _mode;
   LxSearchSource get source => _source;
@@ -74,7 +76,26 @@ class LxSearchController extends ChangeNotifier {
   String get submittedKeyword => _submittedKeyword;
   List<String> get history => _history;
   List<String> get tips => _tips;
-  bool get tipsVisible => _tipsVisible;
+
+  static LxSearchDropdownKind resolveDropdownKind({
+    required bool hasFocus,
+    required String inputText,
+    required String submittedKeyword,
+    required List<String> tips,
+    required List<String> history,
+  }) {
+    if (!hasFocus) return LxSearchDropdownKind.none;
+    if (inputText.trim().isNotEmpty) return tips.isNotEmpty ? LxSearchDropdownKind.tips : LxSearchDropdownKind.none;
+    return submittedKeyword.isNotEmpty && history.isNotEmpty ? LxSearchDropdownKind.history : LxSearchDropdownKind.none;
+  }
+
+  void registerBackDismissDropdown(bool Function()? handler) => _onBackDismissDropdown = handler;
+
+  void unregisterBackDismissDropdown(bool Function() handler) {
+    if (identical(_onBackDismissDropdown, handler)) _onBackDismissDropdown = null;
+  }
+
+  bool dismissDropdownOnBack() => _onBackDismissDropdown?.call() ?? false;
 
   double songsScrollOffset = 0;
   double songlistsScrollOffset = 0;
@@ -135,7 +156,6 @@ class LxSearchController extends ChangeNotifier {
     _tipTimer?.cancel();
     _tipSeq++;
     _tips = const [];
-    _tipsVisible = false;
   }
 
   void onInputChanged(String text) {
@@ -144,7 +164,6 @@ class LxSearchController extends ChangeNotifier {
     _clearTips();
     final keyword = text.trim();
     if (keyword.isNotEmpty && parseSonglistLink(keyword) == null) {
-      _tipsVisible = true;
       final seq = _tipSeq;
       _tipTimer = Timer(const Duration(milliseconds: 220), () async {
         final List<String> result;
@@ -159,13 +178,6 @@ class LxSearchController extends ChangeNotifier {
         notifyListeners();
       });
     }
-    notifyListeners();
-  }
-
-  void setTipsVisible(bool visible) {
-    final next = visible && inputText.trim().isNotEmpty;
-    if (_tipsVisible == next) return;
-    _tipsVisible = next;
     notifyListeners();
   }
 

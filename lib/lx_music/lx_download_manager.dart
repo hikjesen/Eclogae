@@ -42,7 +42,8 @@ class LxDownloadManager {
   final _useLoadedQuality = <String>{};
   final _taggingSources = <String, LxTrack>{};
   final _running = <String, _RunningTask>{};
-  final _existingFiles = <String, String>{};
+  final _existingFilesByDir = <String, Map<String, String>>{};
+  final _existingFilesAnyDir = <String, String>{};
   final _uncommittedAudioPaths = <String>{};
   late final Future<Directory> _tempDir = getApplicationSupportDirectory().then((dir) => Directory(p.join(dir.path, 'lx_music', 'tmp')));
 
@@ -50,7 +51,7 @@ class LxDownloadManager {
   bool _settingsLoaded = false;
   Future<void> _settingsWrites = Future.value();
   String? _existingFilesDirectory;
-  Map<String, String>? _existingFilesScan;
+  ({Map<String, Map<String, String>> byDir, Map<String, String> anyDir})? _existingFilesScan;
 
   Future<void> ensureLoaded() => _loading ??= _loadSettings();
 
@@ -103,7 +104,8 @@ class LxDownloadManager {
       if (directoryChanged) {
         _existingFilesDirectory = null;
         _existingFilesScan = null;
-        _existingFiles.clear();
+        _existingFilesByDir.clear();
+        _existingFilesAnyDir.clear();
       }
       settingsNotifier.value = next;
       if (directoryChanged) await refreshExistingFiles();
@@ -115,7 +117,12 @@ class LxDownloadManager {
 
   String resolveEffectiveDownloadDir() => _effectiveDownloadDir(settingsNotifier.value);
 
-  String resolveTargetDir({String? subfolderName}) => _targetDir(settingsNotifier.value, subfolderName: subfolderName);
+  String resolveTargetDir({String? subfolderName}) => p.normalize(p.absolute(_targetDir(settingsNotifier.value, subfolderName: subfolderName)));
+
+  static String normalizeDirKey(String dir) {
+    final path = p.normalize(p.absolute(dir));
+    return Platform.isWindows || Platform.isAndroid ? path.toLowerCase() : path;
+  }
 
   String _targetDir(LxDownloadSettings options, {String? subfolderName}) {
     final root = _effectiveDownloadDir(options);
@@ -135,38 +142,60 @@ class LxDownloadManager {
 
   Future<void> refreshExistingFiles() async {
     final directory = p.normalize(p.absolute(resolveEffectiveDownloadDir()));
-    if (directory != _existingFilesDirectory) {
-      _existingFilesDirectory = directory;
-      _existingFiles.clear();
+    final directoryKey = normalizeDirKey(directory);
+    if (directoryKey != _existingFilesDirectory) {
+      _existingFilesDirectory = directoryKey;
+      _existingFilesByDir.clear();
+      _existingFilesAnyDir.clear();
     }
-    final files = _existingFilesScan = <String, String>{};
+    final scan = _existingFilesScan = (byDir: <String, Map<String, String>>{}, anyDir: <String, String>{});
     try {
       await for (final entry in Directory(directory).list(recursive: true, followLinks: false)) {
         if (entry is! File || _uncommittedAudioPaths.contains(entry.path)) continue;
         final extension = p.extension(entry.path).toLowerCase();
         if (LxAudioSniffer.audioExtensions.any((audioExtension) => extension == '.$audioExtension')) {
-          files.putIfAbsent(p.basenameWithoutExtension(entry.path).toLowerCase(), () => entry.path);
+          _indexAudioPath(entry.path, scan.byDir, scan.anyDir);
         }
       }
     } on FileSystemException catch (error) {
       if (error is! PathNotFoundException) _log('warning', '读取下载目录失败：${_reason(error)}');
     }
-    if (!identical(_existingFilesScan, files)) return;
+    if (!identical(_existingFilesScan?.byDir, scan.byDir)) return;
     _existingFilesScan = null;
-    _existingFiles
+    _existingFilesByDir
       ..clear()
-      ..addAll(files);
+      ..addAll(scan.byDir);
+    _existingFilesAnyDir
+      ..clear()
+      ..addAll(scan.anyDir);
     existingFilesVersion.value++;
   }
 
-  String? cachedExistingAudioPath(LxTrack track) => _existingFiles[baseFilenameFor(track).toLowerCase()];
+  static void _indexAudioPath(String path, Map<String, Map<String, String>> byDir, Map<String, String> anyDir) {
+    final name = p.basenameWithoutExtension(path).toLowerCase();
+    (byDir[normalizeDirKey(p.dirname(path))] ??= {})[name] = path;
+    anyDir.putIfAbsent(name, () => path);
+  }
 
-  String? findExistingAudioPath(LxTrack track) {
+  String? cachedExistingAudioPath(LxTrack track, {String? subfolderName}) =>
+      _existingFilesByDir[normalizeDirKey(resolveTargetDir(subfolderName: subfolderName))]?[baseFilenameFor(track).toLowerCase()];
+
+  String? findExistingAudioPath(LxTrack track, {String? subfolderName}) {
+    final directory = resolveTargetDir(subfolderName: subfolderName);
     final base = baseFilenameFor(track);
-    final cached = _existingFiles[base.toLowerCase()];
+    return _findAudioPath(base, _existingFilesByDir[normalizeDirKey(directory)]?[base.toLowerCase()], directory: directory);
+  }
+
+  String? cachedExistingAudioPathAnywhere(LxTrack track) => _existingFilesAnyDir[baseFilenameFor(track).toLowerCase()];
+
+  String? findExistingAudioPathAnywhere(LxTrack track) {
+    final base = baseFilenameFor(track);
+    return _findAudioPath(base, _existingFilesAnyDir[base.toLowerCase()]);
+  }
+
+  String? _findAudioPath(String base, String? cached, {String? directory}) {
     if (cached != null && !_uncommittedAudioPaths.contains(cached) && File(cached).existsSync()) return cached;
-    final directory = p.normalize(p.absolute(resolveEffectiveDownloadDir()));
-    final stem = p.join(directory, base);
+    final stem = p.join(directory ?? p.normalize(p.absolute(resolveEffectiveDownloadDir())), base);
     for (final extension in LxAudioSniffer.audioExtensions) {
       final path = '$stem.$extension';
       if (!_uncommittedAudioPaths.contains(path) && File(path).existsSync()) return path;
@@ -174,17 +203,25 @@ class LxDownloadManager {
     return null;
   }
 
-  LxDownloadTask? latestTaskForTrack(LxTrack track) {
+  LxDownloadTask? latestTaskForTrack(LxTrack track, {String? subfolderName}) =>
+      selectLatestTaskForTrack(tasksNotifier.value, track, normalizeDirKey(resolveTargetDir(subfolderName: subfolderName)));
+
+  @visibleForTesting
+  static LxDownloadTask? selectLatestTaskForTrack(List<LxDownloadTask> tasks, LxTrack track, String targetDirKey) {
     LxDownloadTask? latest;
-    for (final task in tasksNotifier.value.reversed) {
+    for (final task in tasks.reversed) {
       if (task.track.source != track.source || task.track.id != track.id) continue;
       if (task.isActive) return task;
+      if (task.stage == LxDownloadStage.completed) {
+        final path = task.savedPath;
+        if (path == null || normalizeDirKey(p.dirname(path)) != targetDirKey) continue;
+      }
       latest ??= task;
     }
     return latest;
   }
 
-  ({List<LxTrack> fresh, List<LxTrack> inQueue, List<LxTrack> onDisk}) classifyDuplicates(Iterable<LxTrack> tracks) {
+  ({List<LxTrack> fresh, List<LxTrack> inQueue, List<LxTrack> onDisk}) classifyDuplicates(Iterable<LxTrack> tracks, {String? subfolderName}) {
     final queuedKeys = {for (final task in tasksNotifier.value) if (task.isActive) task.track.uniqueKey};
     final fresh = <LxTrack>[];
     final inQueue = <LxTrack>[];
@@ -192,7 +229,7 @@ class LxDownloadManager {
     for (final track in tracks) {
       if (queuedKeys.contains(track.uniqueKey)) {
         inQueue.add(track);
-      } else if (findExistingAudioPath(track) != null) {
+      } else if (findExistingAudioPath(track, subfolderName: subfolderName) != null) {
         onDisk.add(track);
       } else {
         fresh.add(track);
@@ -201,14 +238,16 @@ class LxDownloadManager {
     return (fresh: fresh, inQueue: inQueue, onDisk: onDisk);
   }
 
-  LxDownloadTask enqueue(LxTrack track, {String? quality, String? subfolderName}) => enqueueBatch([track], quality: quality, subfolderName: subfolderName).single;
+  LxDownloadTask enqueue(LxTrack track, {String? quality, String? subfolderName, String? batchId}) =>
+      enqueueBatch([track], quality: quality, subfolderName: subfolderName, batchId: batchId).single;
 
-  List<LxDownloadTask> enqueueBatch(Iterable<LxTrack> tracks, {String? quality, String? subfolderName}) {
+  List<LxDownloadTask> enqueueBatch(Iterable<LxTrack> tracks, {String? quality, String? subfolderName, String? batchId}) {
     final requested = quality ?? settingsNotifier.value.effectiveQuickQuality;
     final normalizedSubfolder = sanitizeSubfolderName(subfolderName);
     final now = DateTime.now();
     final added = [
-      for (final track in tracks) LxDownloadTask(id: const Uuid().v4(), track: track, requestedQuality: requested, createdAt: now, subfolderName: normalizedSubfolder),
+      for (final track in tracks)
+        LxDownloadTask(id: const Uuid().v4(), track: track, requestedQuality: requested, createdAt: now, subfolderName: normalizedSubfolder, batchId: batchId),
     ];
     if (added.isEmpty) return added;
     if (quality == null && !_settingsLoaded) _useLoadedQuality.addAll(added.map((task) => task.id));
@@ -264,6 +303,7 @@ class LxDownloadManager {
     requestedQuality: task.requestedQuality,
     createdAt: task.createdAt,
     subfolderName: task.subfolderName,
+    batchId: task.batchId,
     resolvedQuality: reuseAudio ? task.resolvedQuality : null,
     resolvedSource: reuseAudio ? task.resolvedSource : null,
     resolveDetail: reuseAudio ? task.resolveDetail : null,
@@ -282,9 +322,20 @@ class LxDownloadManager {
 
   void _replace(LxDownloadTask next) => _publish([for (final task in tasksNotifier.value) task.id == next.id ? next : task]);
 
+  @visibleForTesting
+  static LxDownloadTask? pickNextQueuedTask(List<LxDownloadTask> tasks, Set<String> runningIds) {
+    final runningBatchIds = {for (final task in tasks) if (runningIds.contains(task.id) && task.batchId != null) task.batchId!};
+    for (final task in tasks) {
+      if (task.stage == LxDownloadStage.queued && !runningIds.contains(task.id) && (task.batchId == null || !runningBatchIds.contains(task.batchId))) {
+        return task;
+      }
+    }
+    return null;
+  }
+
   void _startWorkers() {
     while (_running.length < settingsNotifier.value.maxConcurrent) {
-      final task = tasksNotifier.value.where((task) => task.stage == LxDownloadStage.queued && !_running.containsKey(task.id)).firstOrNull;
+      final task = pickNextQueuedTask(tasksNotifier.value, _running.keys.toSet());
       if (task == null) break;
       final wasIdle = _running.isEmpty;
       _running[task.id] = _RunningTask();
@@ -359,7 +410,7 @@ class LxDownloadManager {
       _checkCanceled(id);
       final extension = await LxAudioSniffer.verifyAndDetectExtension(part);
       final size = await part.length();
-      final dir = await Directory(p.normalize(p.absolute(_targetDir(options, subfolderName: task.subfolderName)))).create(recursive: true);
+      final dir = await Directory(resolveTargetDir(subfolderName: task.subfolderName)).create(recursive: true);
       _checkCanceled(id);
       final target = _allocateFile(dir, task.track, extension, exportLrc: options.exportLrc);
       await _commitAudio(id, part, target, size, resolved.track);
@@ -485,11 +536,12 @@ class LxDownloadManager {
       committed = true;
       _uncommittedAudioPaths.remove(target.path);
       final root = _existingFilesDirectory;
-      final cacheTarget = root != null && (p.equals(p.dirname(target.path), root) || p.isWithin(root, target.path));
+      final dirKey = normalizeDirKey(p.dirname(target.path));
+      final cacheTarget = root != null && (dirKey == root || p.isWithin(root, dirKey));
       if (cacheTarget) {
-        final stem = p.basenameWithoutExtension(target.path).toLowerCase();
-        _existingFiles[stem] = target.path;
-        _existingFilesScan?[stem] = target.path;
+        _indexAudioPath(target.path, _existingFilesByDir, _existingFilesAnyDir);
+        final scan = _existingFilesScan;
+        if (scan != null) _indexAudioPath(target.path, scan.byDir, scan.anyDir);
       }
       _replace(_find(id)!.copyWith(stage: LxDownloadStage.tagging, receivedBytes: size, totalBytes: size, savedPath: target.path));
       if (cacheTarget) existingFilesVersion.value++;

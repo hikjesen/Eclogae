@@ -189,7 +189,7 @@ class LxPreviewPlayer {
   File? existingLocalAudioFileSync(String path) {
     final track = trackForPath(path);
     if (track == null) return null;
-    final localPath = _downloads.cachedExistingAudioPath(track);
+    final localPath = _downloads.cachedExistingAudioPathAnywhere(track);
     if (localPath != null) {
       final file = File(localPath);
       if (file.existsSync() && file.lengthSync() > 0) return file;
@@ -223,7 +223,7 @@ class LxPreviewPlayer {
     final track = trackForPath(path);
     if (track == null) throw StateError('试听曲目信息已失效，请重新点播');
     await _downloads.ensureLoaded();
-    final localPath = _downloads.findExistingAudioPath(track);
+    final localPath = _downloads.findExistingAudioPathAnywhere(track);
     if (localPath != null) {
       _setActiveCacheFile(path, null);
       onAudioFileReady(File(localPath));

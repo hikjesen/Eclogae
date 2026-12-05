@@ -279,83 +279,59 @@ class _QuickSuggestionsForSettings extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     const indexer = IndexerSettings();
-    // -- cap the add-folder tile so the other quick actions fit beside it
-    final maxLeadingWidth = (context.width * 0.6).withMinimum(48.0);
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 8.0, horizontal: 12.0),
-      child: SizedBox(
-        width: Dimensions.inst.availableAppContentWidthContext(context),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                Flexible(
-                  child: Align(
-                    widthFactor: 1,
-                    alignment: AlignmentDirectional.centerStart,
-                    child: ConstrainedBox(
-                      constraints: BoxConstraints(maxWidth: maxLeadingWidth),
-                      child: _QuickSuggestionsTile(
-                        fullWidth: true,
-                        icon: Broken.folder_add,
-                        title: lang.addFolder,
-                        subtitle: IndexerSettings.getAddFolderSubtitleKeys(includeAllInfo: false).join(', '),
-                        onTap: indexer.promptAddFolderType,
-                      ),
-                    ),
-                  ),
+      child: Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 520.0),
+          child: Row(
+            children: [
+              Expanded(
+                child: _QuickSuggestionsTile(
+                  icon: Broken.folder_add,
+                  tooltip: lang.addFolder,
+                  onTap: indexer.promptAddFolderType,
                 ),
-                const SizedBox(width: 8.0),
-                _QuickSuggestionsTile(
-                  expanded: false,
-                  icon: null,
+              ),
+              const SizedBox(width: 8.0),
+              Expanded(
+                child: _QuickSuggestionsTile(
                   leading: (color) => RefreshLibraryIcon(
                     widgetKey: 'quick_suggestions',
-                    size: 20.0,
+                    size: _QuickSuggestionsTile.kIconSize,
                     color: NColors.fixed(color),
                   ),
-                  title: lang.refreshLibrary,
-                  subtitle: '',
-                  onTap: () {
-                    showRefreshPromptDialog(false, allowBypassing: true);
-                  },
+                  tooltip: lang.refreshLibrary,
+                  onTap: () => showRefreshPromptDialog(false, allowBypassing: true),
                 ),
-                const SizedBox(width: 8.0),
-                _QuickSuggestionsTile(
-                  expanded: false,
-                  icon: null,
+              ),
+              const SizedBox(width: 8.0),
+              Expanded(
+                child: _QuickSuggestionsTile(
                   leading: (color) => SyncStatusIconWrapper(
-                    iconSize: 20.0,
+                    iconSize: _QuickSuggestionsTile.kIconSize,
                     color: NColors.fixed(color),
                   ),
-                  title: lang.sync,
-                  subtitle: '',
-                  onTap: () {
-                    const NamidaSyncManagerPage().navigate();
-                  },
+                  tooltip: lang.sync,
+                  onTap: () => const NamidaSyncManagerPage().navigate(),
                 ),
-              ],
-            ),
-            const SizedBox(height: 8.0),
-            Row(
-              children: [
-                const _SleepTimerQuickTile(),
-                const SizedBox(width: 8.0),
-                _QuickSuggestionsTile(
-                  expanded: false,
-                  icon: null,
+              ),
+              const SizedBox(width: 8.0),
+              const Expanded(child: _SleepTimerQuickTile()),
+              const SizedBox(width: 8.0),
+              Expanded(
+                child: _QuickSuggestionsTile(
                   leading: (color) => SoundControlButtonRaw(
                     iconColor: color,
                     iconSize: _QuickSuggestionsTile.kIconSize,
                   ),
-                  title: lang.soundControl,
-                  subtitle: '',
+                  tooltip: lang.soundControl,
                   onTap: NamidaOnTaps.inst.openSoundControl,
                 ),
-              ],
-            ),
-          ],
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -370,19 +346,21 @@ class _SleepTimerQuickTile extends StatelessWidget {
     return ObxO(
       rx: Player.inst.sleepTimerConfig,
       builder: (context, config) {
-        final String subtitle;
+        final String detail;
         if (config.enableSleepAfterMins) {
-          subtitle = '${config.sleepAfterMin} ${lang.minutes}';
+          detail = '${config.sleepAfterMin} ${lang.minutes}';
         } else if (config.enableSleepAfterItems) {
-          subtitle = config.sleepAfterItems.displayTrackKeyword;
+          detail = config.sleepAfterItems.displayTrackKeyword;
         } else {
-          subtitle = '';
+          detail = '';
         }
+        final isActive = detail.isNotEmpty;
+        final tooltip = isActive ? '${lang.sleepTimer} · $detail' : lang.sleepTimer;
         return _QuickSuggestionsTile(
-          expanded: subtitle.isNotEmpty,
           icon: Broken.timer_1,
-          title: lang.sleepTimer,
-          subtitle: subtitle,
+          tooltip: tooltip,
+          highlighted: isActive,
+          showDot: isActive,
           onTap: () => NamidaDrawer.openSleepTimerDialog(context),
         );
       },
@@ -393,42 +371,58 @@ class _SleepTimerQuickTile extends StatelessWidget {
 class _QuickSuggestionsTile extends StatelessWidget {
   final IconData? icon;
   final Widget Function(Color color)? leading;
-  final String title;
-  final String subtitle;
+  final String tooltip;
   final VoidCallback? onTap;
-  final bool expanded;
-  final bool fullWidth;
+  final bool highlighted;
+  final bool showDot;
 
   const _QuickSuggestionsTile({
-    required this.icon,
+    this.icon,
     this.leading,
-    required this.title,
-    required this.subtitle,
+    required this.tooltip,
     required this.onTap,
-    this.expanded = true,
-    this.fullWidth = false,
+    this.highlighted = false,
+    this.showDot = false,
   });
 
-  static const kIconSize = 20.0;
+  static const kIconSize = 22.0;
 
   @override
   Widget build(BuildContext context) {
-    final title = expanded ? this.title : '';
-    final tooltip = this.title;
-
     final colors = NColorsData.of(context);
     final isDarkMode = context.isDarkMode;
     final colorScheme = CurrentColor.inst.color;
     final scaffoldBgColor = Color.alphaBlend(colors.scaffold.withOpacityExt(0.5), isDarkMode ? Colors.black : Colors.white);
     const foregroundColorOpacity = 0.8;
     final foregroundColor = Color.alphaBlend(colorScheme.withOpacityExt(0.1), colors.onSurface).withOpacityExt(foregroundColorOpacity);
-    final iconColor = foregroundColor.withOpacityExt(foregroundColorOpacity * 0.9);
+    final iconColor = highlighted ? colors.primary : foregroundColor.withOpacityExt(foregroundColorOpacity * 0.9);
+    final iconWidget = leading?.call(iconColor) ?? Icon(icon, size: kIconSize, color: iconColor);
+    final iconContent = showDot
+        ? Stack(
+            clipBehavior: Clip.none,
+            children: [
+              iconWidget,
+              Positioned(
+                top: -1.0,
+                right: -1.0,
+                child: Container(
+                  width: 7.0,
+                  height: 7.0,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: colors.primary,
+                    border: Border.all(color: colors.scaffold, width: 1.0),
+                  ),
+                ),
+              ),
+            ],
+          )
+        : iconWidget;
     return Tooltip(
       message: tooltip,
       child: NamidaInkWell(
         onTap: onTap,
         alignment: Alignment.center,
-        padding: const EdgeInsets.symmetric(vertical: 2.0, horizontal: 8.0),
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(12.0.multipliedRadius),
           border: Border.all(
@@ -451,54 +445,9 @@ class _QuickSuggestionsTile extends StatelessWidget {
             ),
           ],
         ),
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            minHeight: 42.0,
-            maxHeight: 42.0,
-            minWidth: 48.0,
-            maxWidth: fullWidth ? double.infinity : (context.width * 0.6).withMinimum(48.0),
-          ),
-          child: Row(
-            mainAxisAlignment: fullWidth ? MainAxisAlignment.start : MainAxisAlignment.center,
-            mainAxisSize: fullWidth ? MainAxisSize.max : MainAxisSize.min,
-            children: [
-              const SizedBox(width: 4.0),
-              leading?.call(iconColor) ??
-                  Icon(
-                    icon,
-                    size: kIconSize,
-                    color: iconColor,
-                  ),
-              if (title.isNotEmpty || subtitle.isNotEmpty) ...[
-                const SizedBox(width: 8.0),
-                Flexible(
-                  child: Column(
-                    crossAxisAlignment: .start,
-                    mainAxisSize: .min,
-                    children: [
-                      if (title.isNotEmpty)
-                        NamidaText(
-                          title,
-                          style: NText.medium,
-                          color: NColors.fixed(foregroundColor.withOpacityExt(foregroundColorOpacity * 0.9)),
-                          overflow: TextOverflow.ellipsis,
-                          softWrap: false,
-                        ),
-                      if (subtitle.isNotEmpty)
-                        NamidaText(
-                          subtitle,
-                          style: NText.small,
-                          color: NColors.fixed(foregroundColor.withOpacityExt(foregroundColorOpacity * 0.8)),
-                          overflow: TextOverflow.ellipsis,
-                          softWrap: false,
-                        ),
-                    ],
-                  ),
-                ),
-              ],
-              const SizedBox(width: 4.0),
-            ],
-          ),
+        child: SizedBox(
+          height: 48.0,
+          child: Center(child: iconContent),
         ),
       ),
     );

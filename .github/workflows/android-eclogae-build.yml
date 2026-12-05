@@ -61,6 +61,9 @@ jobs:
       - name: Analyze Dart
         run: dart analyze --no-fatal-warnings lib packages_compat
 
+      - name: Run targeted unit tests
+        run: flutter test test/pull_gesture_test.dart test/lx_download_queue_test.dart test/lx_search_dropdown_test.dart
+
       - name: Configure fixed Android signing
         env:
           KEYSTORE_B64: ${{ secrets.LX_ANDROID_KEYSTORE_B64 }}

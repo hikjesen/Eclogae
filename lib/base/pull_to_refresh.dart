@@ -2,9 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart' hide SliverReorderableListState;
 
-import 'package:eclogae/core/dimensions.dart';
-import 'package:eclogae/core/extensions.dart';
-import 'package:eclogae/core/icon_fonts/broken_icons.dart';
+import 'package:eclogae/base/pull_refresh_core.dart';
 import 'package:eclogae/packages/scroll_physics_modified.dart';
 import 'package:eclogae/ui/widgets/custom_reorderable_list.dart';
 import 'package:eclogae/ui/widgets/custom_widgets.dart';
@@ -29,9 +27,12 @@ class PullToRefreshWidget extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Listener(
+      onPointerDown: (event) => state._indicator.gesture.onPointerDown(event.pointer),
       onPointerMove: (event) => state.onPointerMove(controller, event),
-      onPointerUp: (_) => state.onRefresh(onRefresh),
-      onPointerCancel: (_) => state.onVerticalDragFinish(),
+      onPointerUp: (event) {
+        if (state._indicator.gesture.acceptsPointer(event.pointer)) state.onRefresh(onRefresh);
+      },
+      onPointerCancel: (event) => state._indicator.cancelPointer(event.pointer),
       child: Stack(
         alignment: Alignment.topCenter,
         children: [
@@ -68,7 +69,7 @@ class _PullToRefreshState extends State<PullToRefresh> with TickerProviderStateM
   double get maxDistance => widget.maxDistance;
 
   @override
-  bool get enablePullToRefresh => widget.enablePullToRefresh == null ? true : widget.enablePullToRefresh!();
+  bool get enablePullToRefresh => widget.enablePullToRefresh?.call() ?? true;
 
   @override
   Widget build(BuildContext context) {
@@ -82,165 +83,68 @@ class _PullToRefreshState extends State<PullToRefresh> with TickerProviderStateM
 }
 
 mixin PullToRefreshMixin<T extends StatefulWidget> on State<T> implements TickerProvider {
-  static bool isPulling = false;
+  static bool get isPulling => PullGesture.anyPulling;
+  static set isPulling(bool value) => PullGesture.anyPulling = value;
 
-  bool get enablePullToRefresh => true;
-
+  late final _indicator = PullIndicatorController(vsync: this);
   final turnsTween = Tween<double>(begin: 0.0, end: 1.0);
-  late final animation = AnimationController(vsync: this, duration: Duration.zero);
-
+  AnimationController get animation => _indicator;
   AnimationController? get refreshAnimation => null;
-  AnimationController? _animation2Backup;
-  AnimationController get _animation2 => refreshAnimation ?? _animation2Backup!;
-
-  final _minTrigger = 20;
+  bool get enablePullToRefresh => true;
   double get pullNormalizer => 100.0;
-
-  final double maxDistance = _defaultMaxDistance;
-
-  bool? _isDraggingVertically;
-  double _distanceDragged = 0;
-  bool _onVerticalDragUpdate(double dy) {
-    _distanceDragged -= dy;
-    if (_distanceDragged < -_minTrigger) {
-      animation.animateTo(((_distanceDragged + _minTrigger).abs() / pullNormalizer).clampDouble(0, 1));
-    } else if (animation.value > 0) {
-      animation.animateTo(0);
-    }
-    return true;
-  }
+  double get maxDistance => _defaultMaxDistance;
 
   void onPointerMove(ScrollController sc, PointerMoveEvent event) {
-    if (!enablePullToRefresh) return;
-    if (FadeDismissible.isDismissing) return;
-    if (isScrollbarThumbDragging || SliverReorderableListState.isDragging) {
-      if (_isDraggingVertically == true) onVerticalDragFinish();
+    if (!enablePullToRefresh || FadeDismissible.isDismissing || isScrollbarThumbDragging || SliverReorderableListState.isDragging) {
+      _indicator.cancelPointer(event.pointer);
       return;
     }
-    final dy = event.localDelta.dy;
-    if (_isDraggingVertically == null) {
-      final dxabs = event.localDelta.dx.abs();
-      if (dxabs >= 0 && dy < 1) return;
-
-      try {
-        final canDragVertically = dy > 0 && (sc.hasClients && sc.positions.first.pixels <= 0);
-        final horizontalAllowance = dxabs < 1.2;
-        _isDraggingVertically = canDragVertically && horizontalAllowance;
-        PullToRefreshMixin.isPulling = _isDraggingVertically ?? false;
-      } catch (_) {}
-    }
-    if (_isDraggingVertically == true) _onVerticalDragUpdate(dy);
+    final isAtTop = sc.hasClients && sc.positions.first.pixels <= sc.positions.first.minScrollExtent + 1.0;
+    _indicator.onPointerMove(event, isAtTop: isAtTop);
   }
 
-  void onVerticalDragFinish() {
-    PullToRefreshMixin.isPulling = false;
+  void onVerticalDragFinish() => _indicator.cancelPointer();
 
-    _distanceDragged = 0;
-    _isDraggingVertically = null;
-    try {
-      animation.animateTo(0, duration: const Duration(milliseconds: 100));
-    } catch (_) {}
-  }
-
-  bool _isRefreshing = false;
-
-  /// Normally will not continue if not fully swiped, [forceProceed] forces bypassing that,
-  /// use if action not triggered by user but u want to show refresh indicator.
   Future<void> onRefresh(PullToRefreshCallback execute, {bool forceProceed = false}) async {
-    if (!enablePullToRefresh) return;
-    if (_isRefreshing && forceProceed) {
+    if (!enablePullToRefresh) {
+      onVerticalDragFinish();
+      return;
+    }
+    if (forceProceed && _indicator.gesture.isRefreshing) {
       await execute();
       return;
     }
-    onVerticalDragFinish();
-    if (_isRefreshing) return;
-    if (animation.value != 1) {
-      if (!forceProceed) return;
-      try {
-        animation.animateTo(1, duration: const Duration(milliseconds: 50));
-      } catch (_) {}
-    }
+    if (!_indicator.finishPointer(forceProceed: forceProceed)) return;
 
-    _isRefreshing = true;
     try {
-      if (mounted) _animation2.repeat();
+      if (mounted) refreshAnimation?.repeat();
       await execute();
-      if (mounted) await _animation2.fling();
-      if (mounted) _animation2.stop();
-      _isRefreshing = false;
-      onVerticalDragFinish();
-    } catch (_) {
-      if (mounted) await _animation2.fling();
-      if (mounted) _animation2.stop();
-      _isRefreshing = false;
-      onVerticalDragFinish();
-      rethrow;
+    } finally {
+      final fling = mounted ? refreshAnimation?.fling() : null;
+      if (fling != null) {
+        // The library scan also drives this icon and can interrupt the fling.
+        final settled = Completer<void>();
+        fling.whenCompleteOrCancel(settled.complete);
+        await settled.future;
+      }
+      if (mounted) {
+        refreshAnimation?.stop();
+        _indicator.endRefresh();
+      }
     }
   }
 
-  Widget get pullToRefreshWidget {
-    final circleAvatar = RepaintBoundary(
-      child: Align(
-        child: NamidaButton(
-          icon: Broken.refresh_2,
-          opaqueBG: true,
-          minHeight: kFABSize,
-          minWidth: kFABSize,
-          iconSize: 22.0,
-          isCircle: true,
-          onTap: () {},
-        ),
-      ),
-    );
-    final fadeAnimation = animation.drive(Animatable<double>.fromCallback((value) => _animation2.status == AnimationStatus.forward ? 1.0 : value));
-    return Positioned(
-      left: 0,
-      right: 0,
-      child: AnimatedBuilder(
-        animation: animation,
-        builder: (context, _) => AnimatedBuilder(
-          animation: _animation2, // manual status listener sucked with markNeedsBuild()
-          builder: (context, _) {
-            final p = animation.value;
-            if (!_animation2.isAnimating && p == 0) return const SizedBox();
-            const multiplier = 4.5;
-            const minus = multiplier / 3;
-            return Padding(
-              padding: EdgeInsets.only(top: 12.0 + p * maxDistance),
-              child: Transform.rotate(
-                angle: (p * multiplier) - minus,
-                child: FadeIgnoreTransition(
-                  completelyKillWhenPossible: true,
-                  opacity: fadeAnimation,
-                  child: RotationTransition(
-                    key: const Key('rotatie'),
-                    turns: turnsTween.animate(_animation2),
-                    child: circleAvatar,
-                  ),
-                ),
-              ),
-            );
-          },
-        ),
-      ),
-    );
-  }
-
-  @override
-  void initState() {
-    super.initState();
-    if (refreshAnimation == null) {
-      _animation2Backup = AnimationController(
-        duration: const Duration(milliseconds: 1200),
-        vsync: this,
-      );
-    }
-  }
+  Widget get pullToRefreshWidget => Positioned(
+    left: 0,
+    right: 0,
+    top: 0,
+    child: PullRefreshIndicatorLayer(controller: _indicator),
+  );
 
   @override
   void dispose() {
-    animation.dispose();
-    _animation2Backup?.dispose();
+    if (_indicator.gesture.isRefreshing) refreshAnimation?.stop();
+    _indicator.dispose();
     super.dispose();
   }
 }

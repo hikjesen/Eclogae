@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'package:eclogae/base/pull_refresh_core.dart';
 import 'package:eclogae/class/route.dart';
 import 'package:eclogae/class/track.dart';
 import 'package:eclogae/controller/navigator_controller.dart';
@@ -128,7 +129,7 @@ class _LxSonglistDetailPageState extends State<LxSonglistDetailPage> {
           _downloadingAll = true;
         });
       }
-      await LxDownloadActions.downloadTracks(_tracks, subfolderName: _info.name, onOpenDownloads: _openDownloads);
+      await LxDownloadActions.downloadTracks(_tracks, subfolderName: _info.name, isSonglistBatch: true, onOpenDownloads: _openDownloads);
     } finally {
       if (mounted) {
         setState(() {
@@ -243,7 +244,7 @@ class _LxSonglistDetailPageState extends State<LxSonglistDetailPage> {
     if (!_canDownloadSelected) return;
     final selected = _tracks.where((track) => _selected.contains(track.uniqueKey)).toList();
     setState(() => _downloadingSelected = true);
-    final added = await LxDownloadActions.downloadTracks(selected, subfolderName: _info.name, onOpenDownloads: _openDownloads);
+    final added = await LxDownloadActions.downloadTracks(selected, subfolderName: _info.name, isSonglistBatch: true, onOpenDownloads: _openDownloads);
     if (!mounted) return;
     setState(() {
       _downloadingSelected = false;
@@ -261,7 +262,7 @@ class _LxSonglistDetailPageState extends State<LxSonglistDetailPage> {
           colors: [(colors.accent ?? colors.primary).withOpacityExt(0.10), Colors.transparent],
         ),
       ),
-      child: RefreshIndicator(
+      child: EclogaeRefresh(
         onRefresh: () => _loadPage(1),
         child: NotificationListener<ScrollNotification>(
           onNotification: (notification) {
@@ -440,8 +441,8 @@ class _LxSonglistDetailPageState extends State<LxSonglistDetailPage> {
         return LxTrackTile(
           track: track,
           index: index + 1,
-          task: _downloads.latestTaskForTrack(track),
-          existsOnDisk: _downloads.cachedExistingAudioPath(track) != null,
+          task: _downloads.latestTaskForTrack(track, subfolderName: _info.name),
+          existsOnDisk: _downloads.cachedExistingAudioPath(track, subfolderName: _info.name) != null,
           isPlaying: item is Selectable && item.track.path == LxPreviewPlayer.previewPathFor(track),
           multiSelect: _multiSelect,
           selected: _selected.contains(track.uniqueKey),
