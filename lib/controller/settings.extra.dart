@@ -40,6 +40,7 @@ class _ExtraSettings extends _SettingsKeysWriter {
   late final floatingArtworkEffect = _key('floatingArtworkEffect', false);
   late final tiltingCardsEffect = _key('tiltingCardsEffect', false);
   late final reduceAnimations = _key('reduceAnimations', false);
+  late final openingStyle = _keyEnum('openingStyle', OpeningStyle.needlefall, OpeningStyle.values);
   late final jellysInvasion = _key<bool?>('jellysInvasion', null);
   late final jellysPalette = _key('jellysPalette', false);
   late final effectsSeasonAnnounced = _key<String?>('effectsSeasonAnnounced', null);

@@ -14,6 +14,10 @@
   - Lightweight native Kotlin `WindowManager` overlay (`TYPE_APPLICATION_OVERLAY`) reusing the main background lyrics pipeline.
   - Independent translation & romanization toggles, 8–34 sp font size, 2–8 lines or single-line 30fps marquee, custom RGB & image-eyedropper text/outline colors, dynamic album accent sync, full-screen landscape positioning, compact 4-button floating toolbar, Android 12+ touch-passthrough lock, media notification controls, and fallback silent unlock notification.
 
+## Opening sequences
+
+Choose or preview **Needlefall**, **Paper Score**, or **Resonance Bloom** in **Settings → Customizations → Opening scene**. [View the three animations and storyboards](docs/opening/DESIGN.md).
+
 ## Android Build
 
 - Application ID: `com.wander.eclogae`
