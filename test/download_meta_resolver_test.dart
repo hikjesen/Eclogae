@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:eclogae/core/utils.dart' show namida;
 import 'package:eclogae/lx_music/download_meta_resolver.dart';
 import 'package:eclogae/lx_music/lx_models.dart';
 import 'package:eclogae/lx_music/video/video_contracts.dart';
 import 'package:eclogae/lx_music/video/video_parser.dart';
 import 'package:eclogae/lx_music/widgets/lx_download_advanced_editor.dart';
+import 'package:eclogae/ui/widgets/custom_widgets.dart';
 
 const first = MetaSource(identityKey: 'a', title: 'First', artist: 'Artist A', album: ' Original ', originalIndex: 4, originalTotal: 20);
 const second = MetaSource(identityKey: 'b', title: 'Second', artist: 'Artist B', album: ' ', originalIndex: 9, originalTotal: 20);
@@ -47,7 +49,7 @@ void main() {
 
   for (final kind in LxBatchKind.values) {
     test('${kind.name} folder and album defaults can be reversed', () {
-      final folderOnly = kind != LxBatchKind.videoParts;
+      final folderOnly = kind == LxBatchKind.playlist || kind == LxBatchKind.multiSelect;
       expect(defaultOnlyFolderFor(kind), folderOnly);
       final defaults = resolveBatch(subset, kind, null, defaultGroupName: ' Group ');
       expect(defaults.map((m) => m.subDir), ['Group', 'Group']);
@@ -59,6 +61,43 @@ void main() {
       expect(toggled.map((m) => m.album), folderOnly ? ['New', 'New'] : ['Original', null]);
     });
   }
+
+  testWidgets('playlist advanced editor starts and resets with folder-only disabled', (tester) async {
+    late BatchMetaEdit edit;
+    await tester.pumpWidget(MaterialApp(
+      navigatorKey: namida.rootNavigatorKey,
+      home: Scaffold(
+        body: SingleChildScrollView(
+          child: LxBatchMetaEditor(
+            sources: const [first],
+            kind: LxBatchKind.playlist,
+            defaultGroupName: 'Group',
+            onChanged: (value) => edit = value,
+          ),
+        ),
+      ),
+    ));
+    final folderSwitch = find.byType(CustomSwitch);
+    expect(tester.widget<CustomSwitch>(folderSwitch).active, isFalse);
+
+    await tester.enterText(find.byType(TextFormField).first, 'Renamed');
+    expect((edit.groupName, edit.onlyFolder), ('Renamed', false));
+    final tile = find.byType(CustomSwitchListTile);
+    await tester.ensureVisible(tile);
+    await tester.pumpAndSettle();
+    await tester.tap(tile);
+    await tester.pump();
+    expect(tester.widget<CustomSwitch>(folderSwitch).active, isTrue);
+    expect(edit.onlyFolder, isTrue);
+
+    final reset = find.text('恢复默认');
+    await tester.ensureVisible(reset);
+    await tester.pumpAndSettle();
+    await tester.tap(reset);
+    await tester.pumpAndSettle();
+    expect(tester.widget<CustomSwitch>(folderSwitch).active, isFalse);
+    expect((edit.groupName, edit.onlyFolder), ('Group', false));
+  });
 
   test('playlist and album subsets retain absolute positions, including one-item batches', () {
     for (final kind in [LxBatchKind.playlist, LxBatchKind.album]) {

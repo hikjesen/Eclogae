@@ -112,7 +112,7 @@ class _LxBatchMetaEditorState extends State<LxBatchMetaEditor> {
 
   void _load(BatchMetaEdit? edit) {
     _groupName = edit?.groupName ?? widget.defaultGroupName;
-    _onlyFolder = edit?.onlyFolder ?? defaultOnlyFolderFor(widget.kind);
+    _onlyFolder = edit?.onlyFolder ?? false;
     _artist = edit?.artist;
     _prefix = edit?.prefix;
     _suffix = edit?.suffix;
@@ -163,8 +163,16 @@ class _LxBatchMetaEditorState extends State<LxBatchMetaEditor> {
       key: ValueKey(_resetVersion),
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _field(context, widget.kind == LxBatchKind.videoParts ? '合集 / 文件夹名称' : '歌单 / 文件夹名称',
-            _groupName, (v) => _change(() => _groupName = v)),
+        _field(
+          context,
+          switch (widget.kind) {
+            LxBatchKind.videoParts => '合集 / 文件夹名称',
+            LxBatchKind.album => '专辑 / 文件夹名称',
+            LxBatchKind.playlist || LxBatchKind.multiSelect => '歌单 / 文件夹名称',
+          },
+          _groupName,
+          (v) => _change(() => _groupName = v),
+        ),
         CustomSwitchListTile(
           extraDense: true,
           title: '仅更改文件夹名',
@@ -215,7 +223,7 @@ class LxDownloadAdvancedDialog {
   }) async {
     var quality = initialSettings.lastSelectedQuality ?? initialSettings.preferredQuality;
     SingleMetaEdit? singleEdit;
-    BatchMetaEdit? batchEdit;
+    BatchMetaEdit? batchEdit = batchKind == null ? null : const BatchMetaEdit(onlyFolder: false);
     LxAdvancedSelection? result;
     var saving = false;
     String? saveError;
@@ -266,7 +274,10 @@ class LxDownloadAdvancedDialog {
                 if (batchKind == null)
                   LxSingleMetaEditor(source: sources.single, onChanged: (value) => singleEdit = value)
                 else
-                  LxBatchMetaEditor(sources: sources, kind: batchKind, defaultGroupName: defaultGroupName, onChanged: (value) => batchEdit = value),
+                  LxBatchMetaEditor(
+                    sources: sources, kind: batchKind, defaultGroupName: defaultGroupName,
+                    initialEdit: batchEdit, onChanged: (value) => batchEdit = value,
+                  ),
                 if (saving) const LinearProgressIndicator(minHeight: 2),
                 if (saveError != null) NamidaText(saveError!, style: NText.small, color: NColors.error),
               ]),

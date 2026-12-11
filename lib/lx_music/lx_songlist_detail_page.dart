@@ -392,66 +392,49 @@ class _LxSonglistDetailPageState extends State<LxSonglistDetailPage> {
             ],
           ),
           const SizedBox(height: 12),
-          Wrap(
-            spacing: 6,
-            runSpacing: 6,
+          Row(
             children: [
-              NamidaButton(
+              Expanded(flex: 4, child: _HeaderActionPill(
                 text: '播放全部',
                 icon: Broken.play,
-                dense: true,
-                enabled: available,
-                onTap: () => _preview.playQueue(_tracks, initialIndex: 0, sourceTitle: _info.name),
-              ),
-              NamidaButton(
+                onTap: available ? () => _preview.playQueue(_tracks, initialIndex: 0, sourceTitle: _info.name) : null,
+              )),
+              const SizedBox(width: 6),
+              Expanded(flex: 4, child: _HeaderActionPill(
                 text: '下载全部',
                 icon: Broken.document_download,
-                dense: true,
-                enabled: _canDownloadAll,
-                onTap: () => _downloadAll(),
-              ),
-              NamidaButton(
-                text: '进阶下载', icon: Broken.setting_4, dense: true,
-                enabled: _canDownloadAll, onTap: () => _downloadAll(openAdvanced: true),
-              ),
-              NamidaButton(
+                onTap: _canDownloadAll ? () => _downloadAll() : null,
+              )),
+              const SizedBox(width: 6),
+              Expanded(flex: 4, child: _HeaderActionPill(
+                text: '进阶下载',
+                icon: Broken.setting_4,
+                onTap: _canDownloadAll ? () => _downloadAll(openAdvanced: true) : null,
+              )),
+              const SizedBox(width: 6),
+              Expanded(flex: 3, child: _HeaderActionPill(
                 text: '多选',
                 icon: Broken.tick_square,
-                dense: true,
                 colors: _multiSelect ? NamidaButtonColors.selected : NamidaButtonColors.dimmed,
-                enabled: available || _multiSelect,
-                onTap: _toggleMultiSelect,
-              ),
+                onTap: available || _multiSelect ? _toggleMultiSelect : null,
+              )),
             ],
           ),
           if (_multiSelect)
             Padding(
               padding: const EdgeInsets.only(top: 8),
-              child: Wrap(
-                spacing: 6,
-                runSpacing: 4,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  NamidaText('已选 ${_selected.length} 首', style: NText.small),
-                  NamidaButton(
-                    text: allSelected ? '取消全选' : '全选',
-                    dense: true,
-                    enabled: available,
-                    onTap: () => setState(() {
-                      if (allSelected) {
-                        _selected.clear();
-                      } else {
-                        _selected.addAll(_tracks.map((track) => track.uniqueKey));
-                      }
-                    }),
-                  ),
-                  NamidaButton(text: '下载所选', dense: true, enabled: _canDownloadSelected, onTap: () => _downloadSelected()),
-                  NamidaButton(
-                    text: '进阶下载', icon: Broken.setting_4, dense: true,
-                    enabled: _canDownloadSelected, onTap: () => _downloadSelected(openAdvanced: true),
-                  ),
-                  NamidaButton(text: '取消', dense: true, onTap: _toggleMultiSelect),
-                ],
+              child: LxMultiSelectBar(
+                selectedCount: _selected.length,
+                allSelected: allSelected,
+                onToggleAll: available ? () => setState(() {
+                  if (allSelected) {
+                    _selected.clear();
+                  } else {
+                    _selected.addAll(_tracks.map((track) => track.uniqueKey));
+                  }
+                }) : null,
+                onDownload: _canDownloadSelected ? _downloadSelected : null,
+                onCancel: _toggleMultiSelect,
               ),
             ),
         ],
@@ -535,6 +518,78 @@ class _LxSonglistDetailPageState extends State<LxSonglistDetailPage> {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 14),
       child: Center(child: content),
+    );
+  }
+}
+
+class LxMultiSelectBar extends StatelessWidget {
+  const LxMultiSelectBar({
+    super.key, required this.selectedCount, required this.allSelected,
+    required this.onToggleAll, required this.onDownload, required this.onCancel,
+  });
+
+  final int selectedCount;
+  final bool allSelected;
+  final VoidCallback? onToggleAll;
+  final void Function({bool openAdvanced})? onDownload;
+  final VoidCallback onCancel;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    children: [
+      NamidaText('已选 $selectedCount 首', style: NText.small),
+      const SizedBox(width: 6),
+      Expanded(flex: 3, child: _HeaderActionPill(text: allSelected ? '取消全选' : '全选', onTap: onToggleAll)),
+      const SizedBox(width: 6),
+      Expanded(flex: 4, child: _HeaderActionPill(text: '下载所选', onTap: onDownload)),
+      const SizedBox(width: 6),
+      Expanded(flex: 4, child: _HeaderActionPill(
+        text: '进阶下载', icon: Broken.setting_4,
+        onTap: onDownload == null ? null : () => onDownload!(openAdvanced: true),
+      )),
+      const SizedBox(width: 6),
+      Expanded(flex: 2, child: _HeaderActionPill(text: '取消', onTap: onCancel)),
+    ],
+  );
+}
+
+class _HeaderActionPill extends StatelessWidget {
+  const _HeaderActionPill({required this.text, this.icon, this.colors = NamidaButtonColors.normal, required this.onTap});
+
+  final String text;
+  final IconData? icon;
+  final NamidaButtonColors colors;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = NamidaButton.resolvePalette(NColorsData.targetOf(context), colors: colors);
+    final enabled = onTap != null;
+    return IgnorePointer(
+      ignoring: !enabled,
+      child: AnimatedOpacity(
+        opacity: enabled ? 1.0 : 0.6,
+        duration: const Duration(milliseconds: 250),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 34),
+          child: NamidaInkWell(
+            onTap: onTap,
+            borderRadius: 20.0,
+            decoration: BoxDecoration(color: palette.bg, border: Border.all(color: palette.border, width: 0.5)),
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                if (icon != null) ...[
+                  Icon(icon, size: 15, color: palette.foreground),
+                  const SizedBox(width: 4),
+                ],
+                Text(text, style: NText.medium.of(context).copyWith(color: palette.foreground, fontSize: 12.5), softWrap: false),
+              ]),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

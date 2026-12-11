@@ -489,37 +489,18 @@ class _SearchSectionState extends State<_SearchSection> with WidgetsBindingObser
     final allSelected = tracks.isNotEmpty && tracks.every((track) => _selected.contains(track.uniqueKey));
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 0, 12, 4),
-      child: Wrap(
-        spacing: 4,
-        runSpacing: 4,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: [
-          NamidaText('已选 ${_selected.length} 首', style: NText.small),
-          NamidaButton(
-            text: allSelected ? '取消全选' : '全选',
-            dense: true,
-            enabled: tracks.isNotEmpty,
-            onTap: () => setState(() {
-              if (allSelected) {
-                _selected.clear();
-              } else {
-                _selected.addAll(tracks.map((track) => track.uniqueKey));
-              }
-            }),
-          ),
-          NamidaButton(
-            text: '下载所选',
-            dense: true,
-            enabled: _selected.isNotEmpty && !_downloadingSelected,
-            onTap: () => _downloadSelected(),
-          ),
-          NamidaButton(
-            text: '进阶下载', icon: Broken.setting_4, dense: true,
-            enabled: _selected.isNotEmpty && !_downloadingSelected,
-            onTap: () => _downloadSelected(openAdvanced: true),
-          ),
-          NamidaButton(text: '取消', dense: true, onTap: _toggleMultiSelect),
-        ],
+      child: LxMultiSelectBar(
+        selectedCount: _selected.length,
+        allSelected: allSelected,
+        onToggleAll: tracks.isEmpty ? null : () => setState(() {
+          if (allSelected) {
+            _selected.clear();
+          } else {
+            _selected.addAll(tracks.map((track) => track.uniqueKey));
+          }
+        }),
+        onDownload: _selected.isNotEmpty && !_downloadingSelected ? _downloadSelected : null,
+        onCancel: _toggleMultiSelect,
       ),
     );
   }

@@ -1,6 +1,6 @@
 enum LxBatchKind { playlist, album, videoParts, multiSelect }
 
-bool defaultOnlyFolderFor(LxBatchKind kind) => kind != LxBatchKind.videoParts;
+bool defaultOnlyFolderFor(LxBatchKind kind) => kind == LxBatchKind.playlist || kind == LxBatchKind.multiSelect;
 
 class MetaSource {
   const MetaSource({required this.identityKey, required this.title, required this.artist, this.album, this.originalIndex, this.originalTotal});
