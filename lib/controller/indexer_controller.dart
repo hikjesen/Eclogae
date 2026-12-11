@@ -1697,14 +1697,14 @@ class Indexer<T extends Track> {
         : statsRaw?.rating;
     final tags = tagsString != null ? splitByCommaList(tagsString) : statsRaw?.tags;
     final moods = moodsString != null ? splitByCommaList(moodsString) : statsRaw?.moods;
-    lastPositionInMs ??= track.lastPlayedPositionInMs ?? 0;
     bookmarks ??= statsRaw?.bookmarks;
     final newStats = TrackStats(
       track: track,
       rating: rating?.clampInt(0, 100) ?? 0,
       tags: tags,
       moods: moods,
-      lastPositionInMs: lastPositionInMs,
+      lastPositionInMs: lastPositionInMs ?? statsRaw?.lastPositionInMs ?? 0,
+      lastPositionUpdatedAtMs: PlayableItemStats.updatedPositionTimestamp(lastPositionInMs, statsRaw?.lastPositionUpdatedAtMs),
       audioTrackId: statsRaw?.audioTrackId,
       bookmarks: bookmarks,
       modifiedDate: currentTimeMS,
@@ -1727,6 +1727,7 @@ class Indexer<T extends Track> {
       tags: stats?.tags,
       moods: stats?.moods,
       lastPositionInMs: stats?.lastPositionInMs ?? 0,
+      lastPositionUpdatedAtMs: stats?.lastPositionUpdatedAtMs,
       audioTrackId: audioTrackId,
       bookmarks: stats?.bookmarks,
       modifiedDate: currentTimeMS,

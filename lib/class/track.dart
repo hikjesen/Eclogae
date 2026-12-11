@@ -116,6 +116,7 @@ class TrackStats extends PlayableItemStats {
     required super.tags,
     required super.moods,
     required super.lastPositionInMs,
+    super.lastPositionUpdatedAtMs,
     required super.audioTrackId,
     required super.bookmarks,
     super.modifiedDate,
@@ -133,6 +134,7 @@ class TrackStats extends PlayableItemStats {
       tags: stats.tags,
       moods: stats.moods,
       lastPositionInMs: stats.lastPositionInMs,
+      lastPositionUpdatedAtMs: stats.lastPositionUpdatedAtMs,
       audioTrackId: stats.audioTrackId,
       bookmarks: stats.bookmarks,
       modifiedDate: stats.modifiedDate,
@@ -146,6 +148,7 @@ class TrackStats extends PlayableItemStats {
       tags: track.effectiveTags,
       moods: track.effectiveMoods,
       lastPositionInMs: track.lastPlayedPositionInMs ?? 0,
+      lastPositionUpdatedAtMs: track.statsRaw?.lastPositionUpdatedAtMs,
       audioTrackId: track.effectiveAudioTrackId,
       bookmarks: track.statsRaw?.bookmarks,
     );
@@ -158,6 +161,7 @@ class TrackStats extends PlayableItemStats {
       tags: tags,
       moods: moods,
       lastPositionInMs: lastPositionInMs,
+      lastPositionUpdatedAtMs: lastPositionUpdatedAtMs,
       audioTrackId: audioTrackId,
       bookmarks: bookmarks,
       modifiedDate: modifiedDate,
@@ -188,6 +192,7 @@ class PlayableItemStats {
 
   /// Last Played Position of the track in Milliseconds.
   int lastPositionInMs = 0;
+  int? lastPositionUpdatedAtMs;
 
   String? audioTrackId;
 
@@ -201,10 +206,16 @@ class PlayableItemStats {
     required this.tags,
     required this.moods,
     required this.lastPositionInMs,
+    this.lastPositionUpdatedAtMs,
     required this.audioTrackId,
     required this.bookmarks,
     this.modifiedDate = 0,
   });
+
+  static int? updatedPositionTimestamp(int? positionMs, int? previousTimestampMs) {
+    if (positionMs == null) return previousTimestampMs;
+    return positionMs > 0 ? currentTimeMS : null;
+  }
 
   static List<String>? _parseList(dynamic listJson) {
     if (listJson is List && listJson.isNotEmpty) {
@@ -229,6 +240,7 @@ class PlayableItemStats {
       tags: _parseList(json['tags']) ?? [],
       moods: _parseList(json['moods']) ?? [],
       lastPositionInMs: json['pms'] ?? json['lastPositionInMs'] ?? 0,
+      lastPositionUpdatedAtMs: json['pdt'] as int?,
       audioTrackId: json['aid'],
       bookmarks: _parseBookmarks(json['bm']),
       modifiedDate: json['_mt'] ?? 0,
@@ -245,6 +257,7 @@ class PlayableItemStats {
       'tags': ?tagsFinal,
       'moods': ?moodsFinal,
       if (lastPositionInMs > 0) 'pms': lastPositionInMs,
+      if (lastPositionInMs > 0 && lastPositionUpdatedAtMs != null) 'pdt': lastPositionUpdatedAtMs,
       if (audioTrackId != null) 'aid': audioTrackId,
       'bm': ?bookmarksFinal,
     };

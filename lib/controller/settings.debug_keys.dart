@@ -83,6 +83,7 @@ extension PlayerSettingsDebugKeys on _PlayerSettings {
     seekDurationInPercentage,
     isSeekDurationPercentage,
     minTrackDurationToRestoreLastPosInMinutes,
+    minTrackDurationToRestoreLastPosTodayInMinutes,
     interruptionResumeThresholdMin,
     volume0ResumeThresholdMin,
     connectWiredResumeThresholdMin,

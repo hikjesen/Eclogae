@@ -408,17 +408,10 @@ class PlaybackSettings extends SettingSubpageProvider {
       ),
     ],
     [
-      SettingWheel(
-        settings.player.minTrackDurationToRestoreLastPosInMinutes,
-        icon: Broken.refresh_left_square,
+      SettingCustom(
         title: () => lang.minTrackDurationToRestoreLastPosition,
-        max: 120,
-        extraValue: true,
-        valueToText: (minutes) => minutes == 0
-            ? lang.alwaysRestore
-            : minutes <= -1
-            ? lang.dontRestorePosition
-            : "${minutes}m",
+        keys: [settings.player.minTrackDurationToRestoreLastPosTodayInMinutes, settings.player.minTrackDurationToRestoreLastPosInMinutes],
+        tile: (args) => _RestoreLastPositionTile(bgColor: args.bgColor),
       ),
       SettingCustom(
         title: () => lang.minValueToCountTrackListen,
@@ -1160,6 +1153,75 @@ class _SeekDurationTile extends StatelessWidget {
       },
     );
   }
+}
+
+class _RestoreLastPositionTile extends StatelessWidget {
+  final Color? bgColor;
+
+  const _RestoreLastPositionTile({required this.bgColor});
+
+  String _format(int minutes) => minutes == 0 ? lang.alwaysRestore : minutes <= -1 ? lang.dontRestorePosition : '${minutes}m';
+
+  void _showDialog() {
+    final todayKey = settings.player.minTrackDurationToRestoreLastPosTodayInMinutes;
+    final permanentKey = settings.player.minTrackDurationToRestoreLastPosInMinutes;
+    NamidaNavigator.inst.navigateDialog(
+      dialog: CustomBlurryDialog(
+        title: lang.choose,
+        actions: const [DoneButton()],
+        child: Obx((context) {
+          final today = todayKey.valueR;
+          final permanent = permanentKey.valueR;
+          return Column(
+            children: [
+              NamidaText(lang.minTrackDurationToRestoreLastPosition, style: NText.large),
+              const SizedBox(height: 32),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                children: [
+                  NamidaWheelSlider(
+                    topText: '当天保留',
+                    max: 120,
+                    extraValue: true,
+                    textPadding: 8.0,
+                    initValue: today,
+                    onValueChanged: todayKey.save,
+                    text: _format(today),
+                  ),
+                  NamidaWheelSlider(
+                    topText: '永久保留',
+                    max: 120,
+                    extraValue: true,
+                    textPadding: 8.0,
+                    initValue: permanent,
+                    onValueChanged: permanentKey.save,
+                    text: _format(permanent),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              const NamidaText('左侧仅当天保留，次日 0:00 后自动失效；右侧永久保留。', style: NText.small),
+              if ((permanent == 0 && today >= 0) || (today > 0 && permanent > 0 && today >= permanent))
+                const NamidaText('当前左侧阈值未低于右侧，仅右侧规则生效。', style: NText.small, color: NColors.secondary),
+            ],
+          );
+        }),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => Obx((context) {
+    final today = settings.player.minTrackDurationToRestoreLastPosTodayInMinutes.valueR;
+    final permanent = settings.player.minTrackDurationToRestoreLastPosInMinutes.valueR;
+    return CustomListTile(
+      bgColor: bgColor,
+      icon: Broken.refresh_left_square,
+      title: lang.minTrackDurationToRestoreLastPosition,
+      trailingText: '${_format(today)} | ${_format(permanent)}',
+      onTap: _showDialog,
+    );
+  });
 }
 
 class _CountListenAfterTile extends StatelessWidget {

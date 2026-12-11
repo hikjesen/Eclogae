@@ -21,6 +21,7 @@ class _PlayerSettings extends _SettingsKeysWriter {
   late final seekDurationInPercentage = _key('seekDurationInPercentage', 2);
   late final isSeekDurationPercentage = _key('isSeekDurationPercentage', false);
   late final minTrackDurationToRestoreLastPosInMinutes = _key('minTrackDurationToRestoreLastPosInMinutes', 20);
+  late final minTrackDurationToRestoreLastPosTodayInMinutes = _key('minTrackDurationToRestoreLastPosTodayInMinutes', 0);
   late final interruptionResumeThresholdMin = _key('interruptionResumeThresholdMin', 2);
   late final volume0ResumeThresholdMin = _key('volume0ResumeThresholdMin', 5);
   late final connectWiredResumeThresholdMin = _key('connectWiredResumeThresholdMin', -1);

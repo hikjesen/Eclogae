@@ -49,6 +49,7 @@ import 'package:eclogae/controller/player_controller.dart';
 import 'package:eclogae/controller/party/party_player_gate.dart';
 import 'package:eclogae/controller/playlist_controller.dart';
 import 'package:eclogae/controller/queue_controller.dart';
+import 'package:eclogae/controller/resume_position_policy.dart';
 import 'package:eclogae/controller/rhythm_controller.dart';
 import 'package:eclogae/controller/settings_controller.dart';
 import 'package:eclogae/controller/smtc_controller.dart';
@@ -354,8 +355,9 @@ class NamidaAudioVideoHandler<Q extends Playable> extends BasicAudioHandler<Q> w
 
   /// the last position when restoring applies to [item], unless the start bookmark is further.
   FutureOr<Duration?> _getItemInitialPosition(Q item, Duration? itemDuration) async {
-    final minValueInSetMinutes = settings.player.minTrackDurationToRestoreLastPosInMinutes.value;
-    final canRestoreLastPos = minValueInSetMinutes >= 0;
+    final todayMin = settings.player.minTrackDurationToRestoreLastPosTodayInMinutes.value;
+    final permanentMin = settings.player.minTrackDurationToRestoreLastPosInMinutes.value;
+    final canRestoreLastPos = todayMin >= 0 || permanentMin >= 0;
     final canUseStartBookmark = canUseItemPlaybackRange;
     if (!canRestoreLastPos && !canUseStartBookmark) return null;
 
@@ -379,15 +381,21 @@ class NamidaAudioVideoHandler<Q extends Playable> extends BasicAudioHandler<Q> w
 
     int lastPosMS = 0;
     if (canRestoreLastPos) {
-      final minValueInSetMS = minValueInSetMinutes * 60 * 1000;
       final seekValueInMS = settings.player.seekDurationInSeconds.value * 1000;
       final durationMS = statsAndDurationMS!.$2;
       final statsLastPosMS = stats.lastPositionInMs;
       // -- only seek if not at the start of track.
-      if (durationMS != null && statsLastPosMS >= seekValueInMS) {
-        if (durationMS >= minValueInSetMS) {
-          lastPosMS = statsLastPosMS;
-        }
+      if (durationMS != null &&
+          statsLastPosMS >= seekValueInMS &&
+          shouldRestoreLastPosition(
+            lastPositionMs: statsLastPosMS,
+            lastPositionUpdatedAtMs: stats.lastPositionUpdatedAtMs,
+            durationMs: durationMS,
+            todaySlotMinutes: todayMin,
+            permanentSlotMinutes: permanentMin,
+            now: DateTime.now(),
+          )) {
+        lastPosMS = statsLastPosMS;
       }
     }
     final startMS = canUseStartBookmark ? PlayableBookmark.findRolePositionMS(stats.bookmarks, PlayableBookmarkRole.start) : null;
