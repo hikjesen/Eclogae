@@ -42,6 +42,8 @@ class FloatingLyricsSettings {
   final bool enabled;
   final bool locked;
   final bool showInApp;
+  final bool idleHideEnabled;
+  final int idleHideSeconds;
   final bool showTranslation;
   final bool showRomanization;
   final bool singleLine;
@@ -62,6 +64,8 @@ class FloatingLyricsSettings {
     this.enabled = false,
     this.locked = false,
     this.showInApp = false,
+    this.idleHideEnabled = true,
+    int idleHideSeconds = 60,
     this.showTranslation = true,
     this.showRomanization = true,
     this.singleLine = false,
@@ -78,6 +82,7 @@ class FloatingLyricsSettings {
     double xPercent = defaultXPercent,
     double yPercent = defaultYPercent,
   }) : maxLines = maxLines < 2 ? 2 : (maxLines > 8 ? 8 : maxLines),
+       idleHideSeconds = idleHideSeconds < 10 ? 10 : (idleHideSeconds > 600 ? 600 : idleHideSeconds),
        fontSizeSp = fontSizeSp >= 8.0 ? (fontSizeSp > 34.0 ? 34.0 : fontSizeSp) : 8.0,
        opacity = opacity >= 0.2 ? (opacity > 1.0 ? 1.0 : opacity) : 0.2,
        widthPercent = widthPercent >= 40.0 ? (widthPercent > 100.0 ? 100.0 : widthPercent) : 40.0,
@@ -88,6 +93,8 @@ class FloatingLyricsSettings {
     bool? enabled,
     bool? locked,
     bool? showInApp,
+    bool? idleHideEnabled,
+    int? idleHideSeconds,
     bool? showTranslation,
     bool? showRomanization,
     bool? singleLine,
@@ -107,6 +114,8 @@ class FloatingLyricsSettings {
     enabled: enabled ?? this.enabled,
     locked: locked ?? this.locked,
     showInApp: showInApp ?? this.showInApp,
+    idleHideEnabled: idleHideEnabled ?? this.idleHideEnabled,
+    idleHideSeconds: idleHideSeconds ?? this.idleHideSeconds,
     showTranslation: showTranslation ?? this.showTranslation,
     showRomanization: showRomanization ?? this.showRomanization,
     singleLine: singleLine ?? this.singleLine,
@@ -135,6 +144,8 @@ class FloatingLyricsSettings {
       enabled: read<bool>('enabled'),
       locked: read<bool>('locked'),
       showInApp: read<bool>('showInApp'),
+      idleHideEnabled: read<bool>('idleHideEnabled'),
+      idleHideSeconds: read<num>('idleHideSeconds')?.toInt(),
       showTranslation: read<bool>('showTranslation') ?? legacyShowSecondaryLine,
       showRomanization: read<bool>('showRomanization') ?? legacyShowSecondaryLine,
       singleLine: read<bool>('singleLine'),
@@ -157,6 +168,8 @@ class FloatingLyricsSettings {
     'enabled': enabled,
     'locked': locked,
     'showInApp': showInApp,
+    'idleHideEnabled': idleHideEnabled,
+    'idleHideSeconds': idleHideSeconds,
     'showTranslation': showTranslation,
     'showRomanization': showRomanization,
     'singleLine': singleLine,

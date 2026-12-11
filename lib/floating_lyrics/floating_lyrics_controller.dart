@@ -21,6 +21,8 @@ import 'floating_lyrics_channel.dart';
 import 'floating_lyrics_models.dart';
 import 'floating_lyrics_settings_page.dart';
 import 'floating_lyrics_store.dart';
+import 'idle_hide_state.dart';
+import 'instrumental_line_filter.dart';
 
 typedef _OverlayLine = ({String primary, String? secondary});
 
@@ -62,6 +64,10 @@ class FloatingLyricsController {
   bool _isAppForeground = true;
   bool _isScreenOn = true;
   bool _inSettingsPreview = false;
+  bool _envSuppressed = true;
+  bool _lastPlaying = false;
+  Timer? _idleTimer;
+  final _idleHide = IdleHideState();
   bool _pendingEnableAfterPermission = false;
   int _enableRequest = 0;
 
@@ -179,10 +185,12 @@ class FloatingLyricsController {
     if (!isSupported) return;
     if (!_initialized) await init();
     if (next.showRomanization != settingsNotifier.value.showRomanization) _linesDirty = true;
+    final durationChanged = next.idleHideSeconds != settingsNotifier.value.idleHideSeconds;
     _lastResolvedIndex = -2;
     _styleDirty = true;
     _applyPosition = _applyPosition || applyPosition;
     settingsNotifier.value = next;
+    if (durationChanged) _applyIdleAction(_idleHide.onDurationChanged());
     await Future.wait([if (persist) _store.save(next), _refreshOverlay()]);
   }
 
@@ -257,6 +265,7 @@ class FloatingLyricsController {
 
   Future<void> _onScreenStateChanged(bool isScreenOn) async {
     _isScreenOn = isScreenOn;
+    _applyIdleAction(isScreenOn ? _idleHide.onScreenOn() : _idleHide.onScreenOff());
     if (isScreenOn) {
       _lastResolvedIndex = -2;
       await _refreshOverlay();
@@ -300,6 +309,10 @@ class FloatingLyricsController {
   }
 
   Future<void> _onAction(String action) async {
+    if (_idleHide.active && (action == 'togglePlayPause' || action == 'lock' || action == 'unlock')) {
+      _applyIdleAction(_idleHide.onPlaybackResumed());
+      _onOverlayInputChanged();
+    }
     switch (action) {
       case 'togglePlayPause':
         await Player.inst.togglePlayPause().ignoreError();
@@ -326,14 +339,16 @@ class FloatingLyricsController {
     _generatedRomanizer = null;
     _sourceIndices = const {};
     final lrc = Lyrics.inst.currentLyricsLRC.value;
-    if (lrc == null) {
+    final filtered = lrc == null ? null : filterInstrumentalLrc(lrc);
+    if (filtered == null) {
       _lines = const <LrcLine>[];
       _highlightTimestampsMap = const {};
       _lineResolver = LrcLineResolver.empty;
+      _applyIdleAction(_idleHide.onLyricsLoaded());
       return;
     }
-    final info = lrc.forUiDisplay(
-      Lyrics.inst.getStretchMultiplier(lrc),
+    final info = filtered.forUiDisplay(
+      Lyrics.inst.getStretchMultiplier(filtered),
       durationDifferenceToInsertEmptyLine: const Duration(seconds: 1),
       extraOffsetDuration: Duration(milliseconds: settings.visualDelayMS.value),
     );
@@ -342,32 +357,38 @@ class FloatingLyricsController {
     _lineResolver = info.lineResolver;
 
     var scripts = 0;
-    for (final line in lrc.lyrics) {
+    for (final line in filtered.lyrics) {
       scripts |= RomanizerEngine.scriptsOf(line.readableText);
     }
     _lrcUsesChinese = !RomanizerEngine.scriptsHaveKana(scripts);
     if (settingsNotifier.value.showRomanization) {
-      _generatedRomanizer = Romanizer.inst.lyricsRomanizer(lrc);
+      _generatedRomanizer = Romanizer.inst.lyricsRomanizer(filtered);
       if (_generatedRomanizer != null) {
         // Display indices can shift when forUiDisplay inserts a gap line.
-        _sourceIndices = {for (final (index, line) in lrc.lyrics.indexed) line.originalIndex: index};
+        _sourceIndices = {for (final (index, line) in filtered.lyrics.indexed) line.originalIndex: index};
       }
     }
+    _applyIdleAction(_idleHide.onLyricsLoaded());
   }
 
   _OverlayLine _resolveLine(FloatingLyricsSettings s, bool hasSyncedLyrics) {
     final index = hasSyncedLyrics ? _lineResolver.indexAt(Player.inst.nowPlayingPosition.value) : -1;
     _lastResolvedIndex = index;
     var line = index < 0 ? null : _lines[index];
+    var primaryIndex = index;
     if (line != null && line.isBGLyrics) {
       for (final siblingIndex in _highlightTimestampsMap[line.timestamp]!) {
         final sibling = _lines[siblingIndex];
         if (sibling.isBGLyrics) continue;
         line = sibling;
+        primaryIndex = siblingIndex;
         break;
       }
     }
     final primary = line?.readableText ?? '';
+    if (hasSyncedLyrics) {
+      _applyIdleAction(_idleHide.onResolvedLineIndex(primary.trim().isEmpty ? null : primaryIndex));
+    }
     if (_inSettingsPreview && primary.isEmpty) {
       final secondary = [
         if (!s.singleLine && s.showTranslation) 'Floating lyrics translation preview',
@@ -413,11 +434,24 @@ class FloatingLyricsController {
     return secondary.isEmpty ? null : secondary.take(3).join('\n');
   }
 
+  void _applyIdleAction(IdleTimerAction action) {
+    if (action == IdleTimerAction.none) return;
+    _idleTimer?.cancel();
+    _idleTimer = null;
+    if (action == IdleTimerAction.start && _isScreenOn) {
+      _idleTimer = Timer(Duration(seconds: settingsNotifier.value.idleHideSeconds), () {
+        _idleTimer = null;
+        _idleHide.onTimeout();
+        _onOverlayInputChanged();
+      });
+    }
+  }
+
   void _onOverlayInputChanged() => unawaited(_refreshOverlay());
 
   void _onPlaybackPositionChanged() {
     final shown = _shown;
-    if (!_isScreenOn || shown == null || shown.suppressed || _lines.isEmpty) return;
+    if (!_isScreenOn || shown == null || _envSuppressed || _lines.isEmpty) return;
     final index = _lineResolver.indexAt(Player.inst.nowPlayingPosition.value);
     if (index == _lastResolvedIndex) return;
     _onOverlayInputChanged();
@@ -443,6 +477,8 @@ class FloatingLyricsController {
     final shouldAttach = s.enabled && hasPermissionNotifier.value;
     final shown = _shown;
     if (!shouldAttach) {
+      _envSuppressed = true;
+      _applyIdleAction(_idleHide.syncActive(false));
       if (shown != null) {
         await _channel.hide();
         _shown = null;
@@ -456,14 +492,21 @@ class FloatingLyricsController {
 
     final hasSyncedLyrics = _hasSyncedLyrics;
     final hasDisplayableLyrics = hasSyncedLyrics || Lyrics.inst.isResolvingLyrics.value;
-    final suppressed = !(_inSettingsPreview || (hasDisplayableLyrics && (s.showInApp || !_isAppForeground)));
+    final envSuppressed = !(_inSettingsPreview || (hasDisplayableLyrics && (s.showInApp || !_isAppForeground)));
+    _envSuppressed = envSuppressed;
+    final idleActive = s.idleHideEnabled && !envSuppressed && !_inSettingsPreview;
+    _applyIdleAction(_idleHide.syncActive(idleActive));
+    final playing = Player.inst.playWhenReady.value;
+    if (playing && !_lastPlaying) _applyIdleAction(_idleHide.onPlaybackResumed());
+    _lastPlaying = playing;
+
+    final line = !envSuppressed && _isScreenOn ? _resolveLine(s, hasSyncedLyrics) : _emptyLine;
+    final suppressed = envSuppressed || (idleActive && _idleHide.idleHidden);
     final fallbackUnlockNotification = !(hasLockNotificationButton?.call() ?? false);
     final colorArgb = _textColorPreviewArgb ?? textColorFor(s).toARGB32();
     final outlinePreview = _outlineColorPreviewArgb;
     final style = outlinePreview == null ? s : s.copyWith(outlineColorArgb: outlinePreview);
     if (shown == null) {
-      final line = !suppressed && _isScreenOn ? _resolveLine(s, hasSyncedLyrics) : _emptyLine;
-      final playing = Player.inst.playWhenReady.value;
       _styleDirty = false;
       _applyPosition = false;
       final attached = await _channel.show(
@@ -484,7 +527,7 @@ class FloatingLyricsController {
           colorArgb: colorArgb,
           suppressed: suppressed,
         );
-        if (!suppressed && _isScreenOn && hasSyncedLyrics) {
+        if (!envSuppressed && _isScreenOn && hasSyncedLyrics) {
           // Playback may have advanced while show was awaiting the native window.
           _onPlaybackPositionChanged();
         }
@@ -522,12 +565,10 @@ class FloatingLyricsController {
       shown.fallbackUnlockNotification = fallbackUnlockNotification;
     }
     if (!_isScreenOn) return;
-    final line = _resolveLine(s, hasSyncedLyrics);
     if (shown.line != line) {
       await _channel.updateLine(primaryText: line.primary, secondaryText: line.secondary);
       shown.line = line;
     }
-    final playing = Player.inst.playWhenReady.value;
     if (_isScreenOn && shown.playing != playing) {
       await _channel.setPlaying(playing);
       shown.playing = playing;

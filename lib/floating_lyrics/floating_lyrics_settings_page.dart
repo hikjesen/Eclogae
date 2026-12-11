@@ -140,6 +140,25 @@ class _FloatingLyricsSettingsPageState extends State<FloatingLyricsSettingsPage>
           onChanged: (current) => _update((latest) => latest.copyWith(showInApp: !current)),
         ),
         CustomSwitchListTile(
+          title: '无变化自动隐藏',
+          subtitle: '歌词超过设定时长未变化时自动隐藏，变化或恢复播放后重新显示',
+          icon: Broken.timer,
+          value: s.idleHideEnabled,
+          onChanged: (current) => _update((latest) => latest.copyWith(idleHideEnabled: !current)),
+        ),
+        if (s.idleHideEnabled)
+          _FloatingLyricsSlider(
+            title: '自动隐藏等待时间',
+            icon: Broken.timer,
+            value: s.idleHideSeconds.toDouble(),
+            min: 10,
+            max: 600,
+            step: 10,
+            unit: ' 秒',
+            onChanged: (value) => _update((latest) => latest.copyWith(idleHideSeconds: value.round()), persist: false),
+            onChangeEnd: (value) => _update((latest) => latest.copyWith(idleHideSeconds: value.round())),
+          ),
+        CustomSwitchListTile(
           title: '显示翻译歌词',
           subtitle: s.singleLine ? '单行滚动模式仅显示主行' : null,
           icon: Broken.translate,
@@ -460,6 +479,7 @@ class _FloatingLyricsSlider extends StatelessWidget {
     required this.min,
     required this.max,
     required this.unit,
+    this.step = 1,
     required this.onChanged,
     required this.onChangeEnd,
   });
@@ -470,6 +490,7 @@ class _FloatingLyricsSlider extends StatelessWidget {
   final double min;
   final double max;
   final String unit;
+  final int step;
   final ValueChanged<double> onChanged;
   final ValueChanged<double> onChangeEnd;
 
@@ -486,7 +507,7 @@ class _FloatingLyricsSlider extends StatelessWidget {
           value: value,
           min: min,
           max: max,
-          divisions: (max - min).round(),
+          divisions: ((max - min) / step).round(),
           label: _label(value),
           semanticFormatterCallback: _label,
           onChanged: onChanged,
