@@ -33,6 +33,22 @@ const sourceEdits = {
     ['formatPlayCount(info.opNumItem.playNum)', "formatPlayCount(info.opNumItem?.playNum ?? '')"],
   ],
   'musicSdk/wy/musicDetail.js': [['if (privilege.id !== item.id)', 'if (privilege?.id !== item.id)']],
+  'musicSdk/wy/musicSearch.js': [
+    [`const searchRequest = eapiRequest('/api/search/song/list/page', {
+      keyword: str,
+      needCorrect: '1',
+      channel: 'typing',
+      offset: limit * (page - 1),
+      scene: 'normal',
+      total: page == 1,
+      limit,
+    })`, `const searchRequest = eapiRequest('/api/cloudsearch/pc', {
+      s: str, type: 1, limit, total: page == 1, offset: limit * (page - 1),
+    })`],
+    ['      item = item.baseInfo.simpleSongData\n\n', ''],
+    ['result.data.resources || []', 'result.result?.songs || []'],
+    ['result.data.totalCount || 0', 'result.result?.songCount || 0'],
+  ],
   'musicSdk/tx/comment.js': [
     ['promises.set(promise)', 'promises.set(songmid, promise)'],
     [`    const info = await promise
@@ -129,7 +145,7 @@ const sourceEdits = {
     [`    },
     form: eapi(url, data),`, `  }
   if (cookie) headers.cookie = cookie
-  return httpFetch('http://interface.music.163.com/eapi/batch', {
+  return httpFetch('https://interface.music.163.com/eapi/batch', {
     method: 'post',
     headers,
     credentials: 'omit',

@@ -126,7 +126,7 @@ const qqTrack = {
 const wyAlbumIds = Array.from({ length: 501 }, (_, i) => i + 1)
 const wyDetailBatches = []
 const fixture = createRuntime((url, options) => {
-  const { hostname, pathname, searchParams } = new URL(url)
+  const { protocol, hostname, pathname, searchParams } = new URL(url)
   assert.equal(options.headers.Accept, 'application/json')
   assert.ok(options.headers['User-Agent'])
   switch (hostname) {
@@ -195,7 +195,7 @@ const fixture = createRuntime((url, options) => {
       }
       if (++kugouDownloads === 1) return { statusCode: 503 }
       return { statusCode: 200, body: { fmt: 'krc', content: '' } }
-    case 'u.y.qq.com':
+    case 'u.y.qq.com': {
       assert.equal(options.method, 'POST')
       assert.equal(options.headers['Content-Type'], 'application/json')
       if (pathname.endsWith('/musicu.fcg')) {
@@ -215,20 +215,25 @@ const fixture = createRuntime((url, options) => {
           albumSongs: { code: 0, data: { songList: [{}, { songInfo: qqTrack }], totalNum: 1 } },
         } }
       }
-      assert.equal(JSON.parse(options.body)['music.search.SearchCgiService'].param.query, 'smoke')
+      const { param } = JSON.parse(options.body)['music.search.SearchCgiService']
+      assert.equal(protocol, 'https:')
+      assert.equal(param.query, 'smoke')
       assert.ok(searchParams.get('sign'))
-      return { statusCode: 200, body: { code: 0, req: { code: 0, data: { body: { song: { list: [] } }, meta: { sum: 0 } } } } }
+      if (param.search_type === 0) {
+        return { statusCode: 200, body: { code: 0, req: { code: 0, data: { body: { song: { list: [] } }, meta: { sum: 0 } } } } }
+      }
+      assert.deepEqual(param, {
+        grp: 1, search_type: 3, query: 'smoke', page_num: 2, num_per_page: 6, remoteplace: 'txt.newclient.playlist',
+      })
+      return { statusCode: 200, body: { code: 0, 'music.search.SearchCgiService': { code: 0, data: {
+        meta: { sum: '30' }, body: { songlist: { list: [{
+          listennum: 15000, dissid: 22, creator: { name: 'QQ author' }, dissname: 'QQ playlist',
+          createtime: '2025-01-02 12:34:56', imgurl: cover, song_count: 1, introduction: 'One&amp;lt;BR /&amp;gt;Two',
+        }] } },
+      } } } }
+    }
     case 'c.y.qq.com':
       assert.equal(options.method, 'GET')
-      if (pathname.endsWith('/client_music_search_songlist')) {
-        assert.equal(searchParams.get('query'), 'smoke')
-        assert.equal(searchParams.get('page_no'), '1')
-        assert.equal(searchParams.get('num_per_page'), '6')
-        return { statusCode: 200, body: { code: 0, data: { sum: '30', list: [{
-          listennum: 15000, dissid: 22, creator: { name: 'QQ author' }, dissname: 'QQ playlist',
-          createtime: '2025-01-02 12:34:56', imgurl: cover, song_count: 1, introduction: 'One&lt;br&gt;Two',
-        }] } } }
-      }
       assert.equal(pathname, '/qzone/fcg-bin/fcg_ucc_getcdinfo_byids_cp.fcg')
       assert.equal(searchParams.get('disstid'), '22')
       if (++qqDetailRequests < 3) return { statusCode: 200, body: { code: 1 } }
@@ -259,6 +264,7 @@ const fixture = createRuntime((url, options) => {
       assert.equal(pathname, '/yueku/v9/special/single/44-5-9999.html')
       return { statusCode: 200, body: `global.data = [];\nglobal = { name: "Kugou playlist", pic: "${cover}" };` }
     case 'interface.music.163.com': {
+      assert.equal(protocol, 'https:')
       assert.equal(pathname, '/eapi/batch')
       assert.equal(options.method, 'POST')
       assert.equal(options.headers['Content-Type'], 'application/x-www-form-urlencoded')
@@ -277,6 +283,16 @@ const fixture = createRuntime((url, options) => {
       }
       if (apiPath === '/api/cloudsearch/pc') {
         assert.equal(headers.has('cookie'), false)
+        const search = JSON.parse(payload)
+        if (search.type === 1) {
+          assert.deepEqual(search, { s: 'smoke', type: 1, limit: 30, total: false, offset: 30 })
+          return { statusCode: 200, body: { code: 200, result: { songCount: 42, songs: [{
+            id: 24, name: 'NetEase track', ar: [{ name: 'A' }, { name: 'B' }],
+            al: { id: 33, name: 'NetEase album', picUrl: cover }, dt: 70000,
+            privilege: { maxbr: 320000 }, l: { size: 1024 }, h: { size: 2048 },
+          }] } } }
+        }
+        assert.equal(search.type, 1000)
         return { statusCode: 200, body: { code: 200, result: { playlistCount: '50', playlists: [{
           id: 33, creator: { nickname: 'NetEase author' }, name: 'NetEase playlist',
           playCount: 125000000, coverImgUrl: cover, trackCount: 1, description: 'NetEase description',
@@ -380,6 +396,16 @@ assert.equal(search.list[0].name, 'Smoke & test')
 assert.equal(search.list[0].singer, 'A、B')
 assert.equal(search.list[0]._types['128k'].size, '1MB')
 assert.deepEqual(search.list[0].typeUrl, {})
+const wySearch = resultOf(await fixture.rpc('search', { source: 'wy', keyword: 'smoke', page: 2 }))
+assert.deepEqual(wySearch, {
+  total: 42, page: 2, limit: 30, allPage: 2,
+  list: [{
+    songmid: 24, name: 'NetEase track', singer: 'A、B', albumId: 33, albumName: 'NetEase album',
+    source: 'wy', interval: '01:10', img: cover, lrc: null, typeUrl: {},
+    types: [{ type: '128k', size: '1.00 KiB' }, { type: '320k', size: '2.00 KiB' }],
+    _types: { '128k': { size: '1.00 KiB' }, '320k': { size: '2.00 KiB' } },
+  }],
+})
 const lyrics = await Promise.all([
   fixture.rpc('getLyric', { source: 'kw', musicInfo: search.list[0] }),
   fixture.rpc('getLyric', { source: 'wy', musicInfo: { songmid: 1 } }),

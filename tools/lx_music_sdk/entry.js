@@ -19,6 +19,7 @@ import txSearch from 'lx/musicSdk/tx/musicSearch.js'
 import txComment from 'lx/musicSdk/tx/comment.js'
 import txLyric from 'lx/musicSdk/tx/lyric.js'
 import txSongList from 'lx/musicSdk/tx/songList.js'
+import searchTxSonglist from './txSonglistSearch.js'
 import wySearch from 'lx/musicSdk/wy/musicSearch.js'
 import wyComment from 'lx/musicSdk/wy/comment.js'
 import wyLyric from 'lx/musicSdk/wy/lyric.js'
@@ -45,7 +46,7 @@ const wyPic = {
 const platforms = new Map([
   ['kw', { musicSearch: kwSearch, lyric: kwLyric, pic: kwPic, songList: kwSongList, comment: kwComment, getAlbumDetail: kwAlbum.getAlbumListDetail.bind(kwAlbum) }],
   ['kg', { musicSearch: kgSearch, lyric: kgLyric, pic: kgPic, songList: kgSongList, comment: kgComment, getAlbumDetail: kgAlbum.getAlbumDetail.bind(kgAlbum) }],
-  ['tx', { musicSearch: txSearch, lyric: txLyric, pic: txPic, songList: txSongList, comment: txComment, getAlbumDetail: getTxAlbumDetail }],
+  ['tx', { musicSearch: txSearch, lyric: txLyric, pic: txPic, songList: txSongList, searchSonglist: searchTxSonglist, comment: txComment, getAlbumDetail: getTxAlbumDetail }],
   ['wy', { musicSearch: wySearch, lyric: { getLyric: ({ songmid }) => wyLyric(songmid) }, pic: wyPic, songList: wySongList, comment: wyComment, getAlbumDetail: getWyAlbumDetail }],
   ['mg', { musicSearch: mgSearch, lyric: mgLyric, pic: mgPic, songList: mgSongList, comment: mgComment, getAlbumDetail: mgAlbum.getAlbumDetail.bind(mgAlbum) }],
 ])
@@ -106,7 +107,9 @@ async function invoke(method, params) {
       const page = params.page ?? 1
       const limit = params.limit ?? 20
       if (typeof keyword !== 'string') throw new Error('searchSonglist requires a string keyword')
-      const result = await sdk.songList.search(keyword, page, limit)
+      const result = sdk.searchSonglist
+        ? await sdk.searchSonglist(keyword, page, limit)
+        : await sdk.songList.search(keyword, page, limit)
       return { list: result.list ?? [], total: Number(result.total) || 0, page, limit: Number(result.limit) || limit, source: params.source }
     }
     case 'getSonglistDetail':
