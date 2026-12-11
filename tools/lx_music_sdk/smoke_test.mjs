@@ -293,6 +293,9 @@ const fixture = createRuntime((url, options) => {
           }] } } }
         }
         assert.equal(search.type, 1000)
+        if (search.s === 'empty') {
+          return { statusCode: 200, body: { code: 200, result: { playlistCount: 0 } } }
+        }
         return { statusCode: 200, body: { code: 200, result: { playlistCount: '50', playlists: [{
           id: 33, creator: { nickname: 'NetEase author' }, name: 'NetEase playlist',
           playCount: 125000000, coverImgUrl: cover, trackCount: 1, description: 'NetEase description',
@@ -460,6 +463,10 @@ for (const [source, params, total, id, name, playCount] of songlistSearches) {
     assert.equal(item.desc, 'One\nTwo')
   }
 }
+assert.deepEqual(
+  resultOf(await fixture.rpc('searchSonglist', { source: 'wy', keyword: 'empty' })),
+  { list: [], total: 0, page: 1, limit: 20, source: 'wy' },
+)
 
 const kuwoDetail = resultOf(await fixture.rpc('getSonglistDetail', { source: 'kw', id: playlistId, page: 2 }))
 assert.deepEqual({ ...kuwoDetail, list: undefined }, {

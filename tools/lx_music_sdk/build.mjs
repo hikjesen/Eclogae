@@ -135,6 +135,8 @@ const sourceEdits = {
       n: this.limit_song,
       s: 8,
     }, this.cookie)`],
+    ['list: this.filterList(body.result.playlists),', 'list: this.filterList(body.result?.playlists || []),'],
+    ['total: body.result.playlistCount,', 'total: body.result?.playlistCount || 0,'],
   ],
   'musicSdk/wy/utils/index.js': [
     [`export const eapiRequest = (url, data) => {
