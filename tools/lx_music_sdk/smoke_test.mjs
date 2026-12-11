@@ -118,6 +118,13 @@ const kuwoPlaylistTrack = {
   id: sampleId, name: 'Smoke &amp; test', artist: 'A&B', duration: '90',
   N_MINFO: 'level:p,bitrate:128,format:mp3,size:1mb',
 }
+const qqTrack = {
+  id: 12, mid: 'qq-track', title: 'QQ track', interval: 61,
+  singer: [{ name: 'QQ singer' }], album: { name: 'QQ album', mid: 'qq-album' },
+  file: { media_mid: 'qq-media', size_128mp3: 1024, size_320mp3: 0, size_flac: 0, size_hires: 0 },
+}
+const wyAlbumIds = Array.from({ length: 501 }, (_, i) => i + 1)
+const wyDetailBatches = []
 const fixture = createRuntime((url, options) => {
   const { hostname, pathname, searchParams } = new URL(url)
   assert.equal(options.headers.Accept, 'application/json')
@@ -142,6 +149,16 @@ const fixture = createRuntime((url, options) => {
         }) }
       }
       if (searchParams.get('stype') === 'albuminfo') {
+        if (searchParams.get('albumid') === '14') {
+          assert.equal(searchParams.get('pn'), '1')
+          return { statusCode: 200, body: {
+            albumid: '14', name: 'Album', artist: 'Singer', hts_img: cover, songnum: '1002',
+            musiclist: [
+              { id: '101', name: 'Track', artist: 'Singer', formats: 'MP3128|ALFLAC' },
+              { id: '102', name: 'Unavailable', artist: 'Singer' },
+            ],
+          } }
+        }
         assert.equal(searchParams.get('albumid'), '13')
         return { statusCode: 200, body: "{'albumid':'13','name':'Smoke Album','songnum':'0','musiclist':[]}" }
       }
@@ -186,6 +203,18 @@ const fixture = createRuntime((url, options) => {
         qqLyricRequests++
         return { statusCode: 200, body: { code: 1 } }
       }
+      if (JSON.parse(options.body).albumSongs) {
+        assert.ok(searchParams.get('sign'))
+        assert.deepEqual(JSON.parse(options.body), {
+          albumInfo: { module: 'music.musichallAlbum.AlbumInfoServer', method: 'GetAlbumDetail', param: { albumMid: 'qq-album' } },
+          albumSongs: { module: 'music.musichallAlbum.AlbumSongList', method: 'GetAlbumSongList', param: { albumMid: 'qq-album', begin: 0, num: 500, order: 2 } },
+        })
+        return { statusCode: 200, body: {
+          code: 0,
+          albumInfo: { code: 0, data: { basicInfo: { albumName: 'QQ album', desc: 'Notes' }, singer: { singerList: [{ singerName: 'QQ singer' }] } } },
+          albumSongs: { code: 0, data: { songList: [{}, { songInfo: qqTrack }], totalNum: 1 } },
+        } }
+      }
       assert.equal(JSON.parse(options.body)['music.search.SearchCgiService'].param.query, 'smoke')
       assert.ok(searchParams.get('sign'))
       return { statusCode: 200, body: { code: 0, req: { code: 0, data: { body: { song: { list: [] } }, meta: { sum: 0 } } } } }
@@ -205,11 +234,7 @@ const fixture = createRuntime((url, options) => {
       if (++qqDetailRequests < 3) return { statusCode: 200, body: { code: 1 } }
       return { statusCode: 200, body: { code: 0, subcode: 0, cdlist: [{
         dissname: 'QQ playlist', logo: cover, desc: 'One<br>Two', nickname: 'QQ author', visitnum: 15000,
-        songlist: [{
-          id: 12, mid: 'qq-track', title: 'QQ track', interval: 61,
-          singer: [{ name: 'QQ singer' }], album: { name: 'QQ album', mid: 'qq-album' },
-          file: { media_mid: 'qq-media', size_128mp3: 1024, size_320mp3: 0, size_flac: 0, size_hires: 0 },
-        }],
+        songlist: [qqTrack],
       }] } }
     case 'msearchretry.kugou.com':
       assert.equal(pathname, '/api/v3/search/special')
@@ -217,6 +242,19 @@ const fixture = createRuntime((url, options) => {
       return { statusCode: 200, body: { errcode: 0, data: { total: '1', info: [{
         specialid: 44, specialname: 'Kugou playlist', playcount: 25000, nickname: 'Kugou author',
       }] } } }
+    case 'mobiles.kugou.com':
+      assert.equal(searchParams.get('albumid'), '44')
+      assert.equal(searchParams.get('page'), '2')
+      return { statusCode: 200, body: { errcode: 0, data: { total: 201, info: [{ hash: 'fixture' }] } } }
+    case 'gateway.kugou.com':
+      assert.deepEqual(JSON.parse(options.body).data, [{ hash: 'fixture' }])
+      return { statusCode: 200, body: { error_code: 0, data: [[{
+        author_name: 'Singer', songname: 'Track', album_info: { album_name: 'Album', album_id: '44' },
+        audio_info: { audio_id: '101', hash: 'fixture', timelength: '90000', filesize: '1024', filesize_320: '0', filesize_flac: '0', filesize_high: '0' },
+      }]] } }
+    case 'kmrserviceretry.kugou.com':
+      assert.deepEqual(JSON.parse(options.body).data, [{ album_id: '44' }])
+      return { statusCode: 200, body: { error_code: 0, data: [{ album_name: 'Album', author_name: 'Singer', cover }] } }
     case 'www2.kugou.kugou.com':
       assert.equal(pathname, '/yueku/v9/special/single/44-5-9999.html')
       return { statusCode: 200, body: `global.data = [];\nglobal = { name: "Kugou playlist", pic: "${cover}" };` }
@@ -230,6 +268,13 @@ const fixture = createRuntime((url, options) => {
       const plaintext = decipher.update(params, 'hex', 'utf8') + decipher.final('utf8')
       const [apiPath, payload] = plaintext.split('-36cd479b6b5-')
       const headers = new Headers(options.headers)
+      if (apiPath === '/api/v1/album/33') {
+        assert.deepEqual(JSON.parse(payload), {})
+        return { statusCode: 200, body: {
+          code: 200, songs: wyAlbumIds.map(id => ({ id })),
+          album: { name: 'Album', description: 'Notes', picUrl: cover, artists: [{ name: 'Singer' }] },
+        } }
+      }
       if (apiPath === '/api/cloudsearch/pc') {
         assert.equal(headers.has('cookie'), false)
         return { statusCode: 200, body: { code: 200, result: { playlistCount: '50', playlists: [{
@@ -257,6 +302,20 @@ const fixture = createRuntime((url, options) => {
       assert.equal(options.headers['Content-Type'], 'application/x-www-form-urlencoded')
       assert.ok(form.get('params'))
       assert.match(form.get('encSecKey'), /^[0-9a-f]{256}$/)
+      if (!options.headers.Referer) {
+        assert.equal(pathname, '/weapi/v3/song/detail')
+        const decrypt = (data, key) => {
+          const cipher = createDecipheriv('aes-128-cbc', key, '0102030405060708')
+          return cipher.update(data, 'base64', 'utf8') + cipher.final('utf8')
+        }
+        const payload = JSON.parse(decrypt(decrypt(form.get('params'), '5000000000000000'), '0CoJUm6Qyw8W8jud'))
+        const ids = JSON.parse(payload.ids)
+        wyDetailBatches.push(ids)
+        return { statusCode: 200, body: {
+          code: 200, privileges: ids.filter(id => id !== 250).map(id => ({ id, maxbr: 320000 })),
+          songs: [...ids].reverse().map(id => ({ id, name: 'Track', ar: [{ name: 'Singer' }], al: { id: '33', name: 'Album', picUrl: cover }, dt: 90000 })),
+        } }
+      }
       return { statusCode: 200, body: { code: 200, songs: [{ al: { picUrl: 'https://example.com/album.jpg' } }] } }
     }
     case 'jadeite.migu.cn':
@@ -269,6 +328,18 @@ const fixture = createRuntime((url, options) => {
         totalCount: '1', result: [{ id: '55', name: 'Migu playlist', playNum: '10000' }],
       } } } }
     case 'app.c.nf.migu.cn':
+      if (pathname === '/MIGUM2.0/v1.0/content/queryAlbumSong') {
+        assert.equal(searchParams.get('albumId'), '55')
+        assert.equal(searchParams.get('pageNo'), '1')
+        return { statusCode: 200, body: { code: '000000', songList: [{
+          songId: '101', songName: 'Track', artists: [{ name: 'Singer' }], album: 'Album', albumId: '55',
+          copyrightId: 'fixture', length: '00:01:30', newRateFormats: [{ formatType: 'PQ', size: 1024 }],
+        }] } }
+      }
+      if (pathname === '/MIGUM3.0/resource/album/v2.0') {
+        assert.equal(searchParams.get('albumId'), '55')
+        return { statusCode: 200, body: { code: '000000', data: { title: 'Album', singer: 'Singer', totalCount: '1' } } }
+      }
       assert.equal(pathname, '/MIGUM3.0/resource/playlist/song/v2.0')
       assert.equal(searchParams.get('playlistId'), '55')
       assert.equal(searchParams.get('pageNo'), '2')
@@ -414,6 +485,43 @@ assert.deepEqual(resultOf(await fixture.rpc('getSonglistDetail', { source: 'mg',
 assert.equal(miguDetailRequests, 1)
 assert.equal(miguInfoRequests, 2)
 console.log('Fixtures passed (keyword suggestions and songlist search and detail on all five sources).')
+
+// Fixed WEAPI session key lets the transport check the actual song IDs per batch.
+vm.runInContext('Math.random = () => 0.5', fixture.context)
+assert.match((await fixture.rpc('getAlbumDetail', { source: 'kw' })).error, /getAlbumDetail requires id/)
+const txAlbum = resultOf(await fixture.rpc('getAlbumDetail', { source: 'tx', id: 'qq-album' }))
+assert.deepEqual(txAlbum, {
+  list: qqDetail.list, page: 1, limit: 500, total: 1, source: 'tx',
+  info: { name: 'QQ album', img: qqDetail.list[0].img, desc: 'Notes', author: 'QQ singer', play_count: '' },
+})
+for (const [source, id, page, limit, total, img, qualities] of [
+  ['kw', '14', 2, 1000, 1002, cover, ['128k', 'flac']],
+  ['kg', '44', 2, 200, 201, cover, ['128k']],
+  ['mg', '55', 1, 1, 1, '', ['128k']],
+  ['wy', '33', 1, 500, 500, cover, ['128k', '320k']],
+]) {
+  const album = resultOf(await fixture.rpc('getAlbumDetail', { source, id, ...(page > 1 && { page }) }))
+  const { list, ...detail } = album
+  assert.deepEqual(detail, {
+    source, page, limit, total,
+    info: { name: 'Album', img, desc: source === 'wy' ? 'Notes' : '', author: 'Singer', play_count: '' },
+  })
+  const [track] = list
+  assert.deepEqual([track.source, track.albumId, track.albumName, track.name, track.singer], [source, id, 'Album', 'Track', 'Singer'])
+  assert.deepEqual(track.types.map(q => q.type), qualities)
+  assert.deepEqual(Object.keys(track._types).sort(), [...qualities].sort())
+  assert.equal(track.interval, source === 'kw' ? null : '01:30')
+  if (source === 'wy') {
+    assert.deepEqual(wyDetailBatches, [wyAlbumIds.slice(0, 500), wyAlbumIds.slice(500)])
+    assert.deepEqual(list.map(t => t.songmid), wyAlbumIds.filter(id => id !== 250))
+  } else {
+    assert.equal(track.songmid, '101')
+    if (source === 'kw') assert.deepEqual(list[1].types, [])
+    if (source === 'kg') assert.equal(track._types['128k'].hash, 'fixture')
+    if (source === 'mg') assert.equal(track.copyrightId, 'fixture')
+  }
+}
+console.log('Fixtures passed (album detail on all five sources, including quality mapping and ordered NetEase batches).')
 
 const commentNow = Date.UTC(2025, 0, 10, 12)
 const oldTime = '2024-03-04 05:06:07'

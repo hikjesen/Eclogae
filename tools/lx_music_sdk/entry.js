@@ -1,4 +1,9 @@
 import './runtime.js'
+import kwAlbum from 'lx/musicSdk/kw/album.js'
+import kgAlbum from 'lx/musicSdk/kg/album.js'
+import mgAlbum from 'lx/musicSdk/mg/album.js'
+import getTxAlbumDetail from './txAlbum.js'
+import getWyAlbumDetail from './wyAlbum.js'
 import kwSearch from 'lx/musicSdk/kw/musicSearch.js'
 import kwComment from 'lx/musicSdk/kw/comment.js'
 import kwLyric from 'lx/musicSdk/kw/lyric.js'
@@ -38,11 +43,11 @@ const wyPic = {
   },
 }
 const platforms = new Map([
-  ['kw', { musicSearch: kwSearch, lyric: kwLyric, pic: kwPic, songList: kwSongList, comment: kwComment }],
-  ['kg', { musicSearch: kgSearch, lyric: kgLyric, pic: kgPic, songList: kgSongList, comment: kgComment }],
-  ['tx', { musicSearch: txSearch, lyric: txLyric, pic: txPic, songList: txSongList, comment: txComment }],
-  ['wy', { musicSearch: wySearch, lyric: { getLyric: ({ songmid }) => wyLyric(songmid) }, pic: wyPic, songList: wySongList, comment: wyComment }],
-  ['mg', { musicSearch: mgSearch, lyric: mgLyric, pic: mgPic, songList: mgSongList, comment: mgComment }],
+  ['kw', { musicSearch: kwSearch, lyric: kwLyric, pic: kwPic, songList: kwSongList, comment: kwComment, getAlbumDetail: kwAlbum.getAlbumListDetail.bind(kwAlbum) }],
+  ['kg', { musicSearch: kgSearch, lyric: kgLyric, pic: kgPic, songList: kgSongList, comment: kgComment, getAlbumDetail: kgAlbum.getAlbumDetail.bind(kgAlbum) }],
+  ['tx', { musicSearch: txSearch, lyric: txLyric, pic: txPic, songList: txSongList, comment: txComment, getAlbumDetail: getTxAlbumDetail }],
+  ['wy', { musicSearch: wySearch, lyric: { getLyric: ({ songmid }) => wyLyric(songmid) }, pic: wyPic, songList: wySongList, comment: wyComment, getAlbumDetail: getWyAlbumDetail }],
+  ['mg', { musicSearch: mgSearch, lyric: mgLyric, pic: mgPic, songList: mgSongList, comment: mgComment, getAlbumDetail: mgAlbum.getAlbumDetail.bind(mgAlbum) }],
 ])
 
 function commentUrl(value) {
@@ -104,14 +109,15 @@ async function invoke(method, params) {
       const result = await sdk.songList.search(keyword, page, limit)
       return { list: result.list ?? [], total: Number(result.total) || 0, page, limit: Number(result.limit) || limit, source: params.source }
     }
-    case 'getSonglistDetail': {
+    case 'getSonglistDetail':
+    case 'getAlbumDetail': {
       const id = String(params?.id ?? '')
       const page = params.page ?? 1
-      if (!id) throw new Error('getSonglistDetail requires id')
+      if (!id) throw new Error(`${method} requires id`)
       // QQ uses the second argument as its retry counter.
-      const result = params.source === 'tx'
-        ? await sdk.songList.getListDetail(id)
-        : await sdk.songList.getListDetail(id, page)
+      const result = method === 'getAlbumDetail'
+        ? await sdk.getAlbumDetail(id, page)
+        : await sdk.songList.getListDetail(id, params.source === 'tx' ? undefined : page)
       return {
         list: result.list ?? [],
         page: Number(result.page) || page,

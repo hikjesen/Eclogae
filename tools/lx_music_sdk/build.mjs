@@ -20,6 +20,19 @@ const licenses = await Promise.all([
 const pakoSource = await readFile(resolve(here, 'node_modules/pako/dist/pako.esm.mjs'), 'utf8')
 const zlibNotice = pakoSource.match(/^\/\/ \(C\) 1995-2013[^\r\n]*(?:\r?\n\/\/[^\r\n]*)*/m)[0].replace(/\r\n/g, '\n')
 const sourceEdits = {
+  'musicSdk/kw/album.js': [
+    ["item.formats.split('|')", "(item.formats || '').split('|')"],
+    ['img: item.pic,', 'img: item.pic || null,'],
+  ],
+  'musicSdk/kg/album.js': [
+    ['if (!albumInfoRequest)', 'if (!albumInfoRequest?.[0])'],
+    ["albumInfo.sizable_cover.replace('{size}', 240)", "albumInfo.sizable_cover?.replace('{size}', 240) ?? albumInfo.cover ?? ''"],
+  ],
+  'musicSdk/mg/album.js': [
+    ['info.imgItems.length', 'info.imgItems?.length'],
+    ['formatPlayCount(info.opNumItem.playNum)', "formatPlayCount(info.opNumItem?.playNum ?? '')"],
+  ],
+  'musicSdk/wy/musicDetail.js': [['if (privilege.id !== item.id)', 'if (privilege?.id !== item.id)']],
   'musicSdk/tx/comment.js': [
     ['promises.set(promise)', 'promises.set(songmid, promise)'],
     [`    const info = await promise
@@ -70,7 +83,10 @@ const sourceEdits = {
     ['await Promise.all(createGetMusicInfosTask(copyrightIds)).then(data => data.flat())', '(await createGetMusicInfosTask(copyrightIds)).flat()'],
   ],
   // An empty KRC response must reject instead of leaving the RPC pending.
-  'musicSdk/kg/util.js': [["if (!str.length) return", "if (!str.length) return reject(new Error('Empty KRC lyric'))"]],
+  'musicSdk/kg/util.js': [
+    ["if (!str.length) return", "if (!str.length) return reject(new Error('Empty KRC lyric'))"],
+    ['createHttpFetch = async(url, options,', 'createHttpFetch = async(url, options = {},'],
+  ],
   'musicSdk/kg/lyric.js': [['this.getLyric(id, accessKey, fmt, ++tryNum)', 'this.getLyricDownload(id, accessKey, fmt, ++tryNum)']],
   'musicSdk/tx/lyric.js': [
     ["return Promise.reject(new Error('Get lyric failed'))", "return { promise: Promise.reject(new Error('Get lyric failed')) }"],
@@ -173,7 +189,7 @@ const result = await build({
   write: false,
 })
 
-const excluded = /[/\\]musicSdk[/\\](?:(?:bd|xm)[/\\]|.*[/\\](?:leaderboard|hotSearch|singer)\.js$|(?!kw[/\\]album\.js$).*[/\\]album\.js$|api-source\.js$)/
+const excluded = /[/\\]musicSdk[/\\](?:(?:bd|xm)[/\\]|.*[/\\](?:leaderboard|hotSearch|singer)\.js$|(?!(?:kw|kg|mg)[/\\]album\.js$).*[/\\]album\.js$|api-source\.js$)/
 const extra = Object.keys(result.metafile.inputs).filter(path => excluded.test(path))
 if (extra.length) throw new Error(`Unexpected LX Music modules: ${extra.join(', ')}`)
 
