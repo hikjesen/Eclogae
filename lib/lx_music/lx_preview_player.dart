@@ -25,6 +25,7 @@ import 'lx_download_manager.dart';
 import 'lx_download_resolver.dart';
 import 'lx_models.dart';
 import 'lx_settings_page.dart';
+import 'open_album_for.dart';
 import 'widgets/lx_download_actions.dart';
 import 'widgets/lx_lyrics_sheet.dart';
 
@@ -447,6 +448,7 @@ class LxPreviewPlayer {
             action(Broken.slider_horizontal, '选择音质下载', () => triggerDownload(track, forceDialog: true)),
             action(Broken.document_text, '查看完整歌词与详情', () => _showLyrics(track)),
             action(Broken.messages_2, '查看评论', () => LxCommentPage.openForLxTrack(track)),
+            action(Broken.cd, '搜索所在专辑', () => openAlbumForLxTrack(track)),
             action(Broken.close_circle, '退出在线试听', Player.inst.clearQueue),
           ],
         ),
@@ -462,6 +464,7 @@ class LxPreviewPlayer {
   Future<void> _showLyrics(LxTrack track) => LxLyricsSheet.show(
     track: track,
     onShowComments: () => LxCommentPage.openForLxTrack(track),
+    onSearchAlbum: () => openAlbumForLxTrack(track),
     onDownload: () => triggerDownload(track),
     onChooseQualityDownload: () => triggerDownload(track, forceDialog: true),
   );

@@ -54,6 +54,7 @@ class LxTrack {
       name = rawMusicInfo['name'] as String,
       singer = rawMusicInfo['singer'] as String? ?? '',
       albumName = rawMusicInfo['albumName'] as String? ?? '',
+      albumId = _readAlbumId(rawMusicInfo),
       interval = rawMusicInfo['interval']?.toString() ?? '',
       picUrl = (rawMusicInfo['picUrl'] ?? rawMusicInfo['img']) as String?,
       qualities = _readQualities(rawMusicInfo);
@@ -62,6 +63,7 @@ class LxTrack {
   final String name;
   final String singer;
   final String albumName;
+  final String albumId;
   final String interval;
   final LxPlatform source;
   final String? picUrl;
@@ -92,6 +94,11 @@ class LxTrack {
   }
 
   String? get highestQuality => LxDownloadSettings.qualityOptions.where(qualities.contains).firstOrNull ?? qualities.firstOrNull;
+
+  static String _readAlbumId(Map<String, dynamic> info) {
+    final id = (info['albumId'] ?? info['albumMid'] ?? info['album_id'])?.toString().trim() ?? '';
+    return id == '0' || id == 'null' ? '' : id;
+  }
 
   static List<String> _readQualities(Map<String, dynamic> info) {
     final types = info['types'] as List<dynamic>?;

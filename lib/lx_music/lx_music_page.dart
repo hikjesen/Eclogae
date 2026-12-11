@@ -27,6 +27,7 @@ import 'lx_search_controller.dart';
 import 'lx_settings_page.dart';
 import 'lx_songlist_detail_page.dart';
 import 'lx_songlist_link_parser.dart';
+import 'open_album_for.dart';
 import 'video/video_naming.dart';
 import 'video/video_parse_page.dart';
 import 'widgets/lx_download_actions.dart';
@@ -686,8 +687,10 @@ class _SearchSectionState extends State<_SearchSection> with WidgetsBindingObser
             onChooseQualityDownload: chooseQuality,
             onPlay: _playTrack,
             onShowComments: () => LxCommentPage.openForLxTrack(track),
+            onSearchAlbum: () => openAlbumForLxTrack(track, onOpenDownloads: widget.onShowDownloads),
           ),
           onShowComments: () => LxCommentPage.openForLxTrack(track),
+          onSearchAlbum: () => openAlbumForLxTrack(track, onOpenDownloads: widget.onShowDownloads),
           onToggleMultiSelect: _toggleMultiSelect,
           onToggleSelected: () => setState(() {
             final key = track.uniqueKey;

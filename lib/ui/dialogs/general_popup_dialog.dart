@@ -42,6 +42,7 @@ import 'package:eclogae/core/translations/language.dart';
 import 'package:eclogae/core/utils.dart';
 import 'package:eclogae/lx_music/lx_bridge_service.dart';
 import 'package:eclogae/lx_music/lx_comment_page.dart';
+import 'package:eclogae/lx_music/open_album_for.dart';
 import 'package:eclogae/main.dart';
 import 'package:eclogae/packages/three_arched_circle.dart';
 import 'package:eclogae/ui/dialogs/add_to_playlist_dialog.dart';
@@ -935,6 +936,18 @@ Future<void> showGeneralPopupDialog(
                 onTap: () => LxCommentPage.openForTrack(tracks.first),
               )
             : null;
+        final albumSearchListTile = showComments
+            ? SmallListTile(
+                title: '搜索所在专辑',
+                icon: Broken.cd,
+                color: colorDelightened,
+                compact: true,
+                onTap: () {
+                  NamidaNavigator.inst.closeDialog();
+                  openAlbumForTrack(tracks.first);
+                },
+              )
+            : null;
         final openInYtViewWidget = availableYoutubeIDs.isNotEmpty
             ? SmallListTile(
                 color: colorDelightened,
@@ -1231,6 +1244,7 @@ Future<void> showGeneralPopupDialog(
                               ],
                               ?openInYtViewWidget,
                               ?commentsListTile,
+                              ?albumSearchListTile,
                               ?removeFromPlaylistListTile,
                               ?playlistUtilsRow,
                               ?smartPlaylistUtilsRow,
@@ -1601,6 +1615,7 @@ Future<void> showGeneralPopupDialog(
 
                               ?openInYtViewWidget,
                               ?commentsListTile,
+                              ?albumSearchListTile,
 
                               ?removeQueueTile,
 

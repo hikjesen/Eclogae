@@ -22,6 +22,7 @@ class LxLyricsSheet extends StatefulWidget {
     required this.onChooseQualityDownload,
     required this.onPlay,
     this.onShowComments,
+    this.onSearchAlbum,
   });
 
   static Future<void> show({
@@ -31,6 +32,7 @@ class LxLyricsSheet extends StatefulWidget {
     required VoidCallback onChooseQualityDownload,
     void Function(Track track)? onPlay,
     VoidCallback? onShowComments,
+    VoidCallback? onSearchAlbum,
   }) async {
     final action = await NamidaNavigator.inst.showSheet<VoidCallback>(
       isScrollControlled: true,
@@ -42,6 +44,7 @@ class LxLyricsSheet extends StatefulWidget {
         onChooseQualityDownload: onChooseQualityDownload,
         onPlay: playableTrack != null && onPlay != null ? () => onPlay(playableTrack) : null,
         onShowComments: onShowComments,
+        onSearchAlbum: onSearchAlbum,
       ),
     );
     action?.call();
@@ -52,6 +55,7 @@ class LxLyricsSheet extends StatefulWidget {
   final VoidCallback onChooseQualityDownload;
   final VoidCallback? onPlay;
   final VoidCallback? onShowComments;
+  final VoidCallback? onSearchAlbum;
 
   @override
   State<LxLyricsSheet> createState() => _LxLyricsSheetState();
@@ -238,6 +242,8 @@ class _LxLyricsSheetState extends State<LxLyricsSheet> {
             NamidaButton(text: '选择音质', icon: Broken.slider_horizontal, dense: true, onTap: () => Navigator.of(context).pop(widget.onChooseQualityDownload)),
             if (play != null) NamidaButton(text: '立即播放', icon: Broken.play, dense: true, onTap: () => Navigator.of(context).pop(play)),
             if (comments != null) NamidaButton(text: '评论', icon: Broken.messages_2, dense: true, onTap: () => Navigator.of(context).pop(comments)),
+            if (widget.onSearchAlbum case final searchAlbum?)
+              NamidaButton(text: '搜索所在专辑', icon: Broken.cd, dense: true, onTap: () => Navigator.of(context).pop(searchAlbum)),
           ],
         ),
         const NamidaContainerDivider(margin: EdgeInsets.symmetric(vertical: 8)),

@@ -304,6 +304,13 @@ class LxBridgeService {
         return LxSonglistDetail.fromJson(result, platform, fallbackInfo: fallbackInfo);
       });
 
+  Future<LxSonglistDetail> getAlbumDetail({required LxPlatform platform, required String id, int page = 1, LxSonglist? fallbackInfo}) =>
+      _runStage(_Engine.musicSdk, '获取专辑详情', () async {
+        final result = await _rpc('getAlbumDetail', {'source': platform.code, 'id': id, 'page': page});
+        result['info'] = {'id': id, ...result['info'] as Map<String, dynamic>};
+        return LxSonglistDetail.fromJson(result, platform, fallbackInfo: fallbackInfo);
+      });
+
   Future<({String url, String quality, int elapsedMs})> resolveMusicUrl({required LxTrack track, required String quality}) =>
       _runStage(_Engine.userApi, '解析直链', () async {
         _requireAndroid();

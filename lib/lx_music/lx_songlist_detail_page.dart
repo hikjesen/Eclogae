@@ -20,15 +20,23 @@ import 'lx_download_manager.dart';
 import 'lx_models.dart';
 import 'lx_preview_player.dart';
 import 'lx_settings_page.dart';
+import 'open_album_for.dart';
 import 'widgets/lx_cover_thumb.dart';
 import 'widgets/lx_download_actions.dart';
 import 'widgets/lx_lyrics_sheet.dart';
 import 'widgets/lx_track_tile.dart';
 
+enum LxCollectionKind { songlist, album }
+
 class LxSonglistDetailPage extends StatefulWidget with NamidaRouteWidget {
-  const LxSonglistDetailPage({super.key, required this.songlist, this.onOpenDownloads});
+  const LxSonglistDetailPage({super.key, required this.songlist, this.onOpenDownloads, this.kind = LxCollectionKind.songlist});
+
+  const LxSonglistDetailPage.album({super.key, required LxSonglist album, this.onOpenDownloads})
+    : songlist = album,
+      kind = LxCollectionKind.album;
 
   final LxSonglist songlist;
+  final LxCollectionKind kind;
   final VoidCallback? onOpenDownloads;
 
   @override
@@ -36,6 +44,9 @@ class LxSonglistDetailPage extends StatefulWidget with NamidaRouteWidget {
 
   @override
   String? get name => songlist.name;
+
+  @override
+  bool isSameRouteAs(NamidaRoute r) => r is LxSonglistDetailPage && kind == r.kind && songlist.uniqueKey == r.songlist.uniqueKey;
 
   @override
   State<LxSonglistDetailPage> createState() => _LxSonglistDetailPageState();
@@ -62,6 +73,14 @@ class _LxSonglistDetailPageState extends State<LxSonglistDetailPage> {
   bool _downloadingSelected = false;
   String? _error;
 
+  bool get _isAlbum => widget.kind == LxCollectionKind.album;
+  String get _collectionLabel => _isAlbum ? '专辑' : '歌单';
+
+  Future<LxSonglistDetail> _fetchPage(int page) {
+    final fetch = _isAlbum ? LxBridgeService.inst.getAlbumDetail : LxBridgeService.inst.getSonglistDetail;
+    return fetch(platform: widget.songlist.source, id: widget.songlist.id, page: page, fallbackInfo: _info);
+  }
+
   @override
   void initState() {
     super.initState();
@@ -78,12 +97,7 @@ class _LxSonglistDetailPageState extends State<LxSonglistDetailPage> {
       _error = null;
     });
     try {
-      final detail = await LxBridgeService.inst.getSonglistDetail(
-        platform: widget.songlist.source,
-        id: widget.songlist.id,
-        page: page,
-        fallbackInfo: _info,
-      );
+      final detail = await _fetchPage(page);
       if (!mounted || request != _requestId) return;
       final seen = <String>{};
       setState(() {
@@ -103,7 +117,7 @@ class _LxSonglistDetailPageState extends State<LxSonglistDetailPage> {
       if (!mounted || request != _requestId) return;
       setState(() {
         _failedPage = page;
-        _error = '获取歌单曲目失败：$error';
+        _error = '获取${_collectionLabel}曲目失败：$error';
         _loading = false;
         _loadingMore = false;
       });
@@ -117,7 +131,7 @@ class _LxSonglistDetailPageState extends State<LxSonglistDetailPage> {
 
   Future<bool> _downloadBatch(List<LxTrack> tracks, {required bool openAdvanced}) => LxDownloadActions.downloadTracks(
     tracks,
-    batchKind: LxBatchKind.playlist,
+    batchKind: _isAlbum ? LxBatchKind.album : LxBatchKind.playlist,
     subfolderName: _info.name,
     originalIndices: {for (final (i, track) in _tracks.indexed) track.uniqueKey: i + 1},
     originalTotal: _total ?? _tracks.length,
@@ -180,7 +194,7 @@ class _LxSonglistDetailPageState extends State<LxSonglistDetailPage> {
             onTap: () {},
             child: CustomBlurryDialog(
               normalTitleStyle: true,
-              title: '正在拉取歌单曲目',
+              title: '正在拉取${_collectionLabel}曲目',
               icon: Broken.document_download,
               actions: [NamidaButton(text: '取消', dense: true, onTap: () => closeProgressDialog(cancel: true))],
               child: ValueListenableBuilder<({int loaded, int? total})>(
@@ -210,12 +224,7 @@ class _LxSonglistDetailPageState extends State<LxSonglistDetailPage> {
     Object? fetchError;
     try {
       while (_hasMore && !canceled) {
-        final detail = await LxBridgeService.inst.getSonglistDetail(
-          platform: widget.songlist.source,
-          id: widget.songlist.id,
-          page: _page + 1,
-          fallbackInfo: _info,
-        );
+        final detail = await _fetchPage(_page + 1);
         if (!isActive()) return false;
         final added = detail.tracks.where((track) => seen.add(track.uniqueKey)).toList();
         setState(() {
@@ -235,7 +244,7 @@ class _LxSonglistDetailPageState extends State<LxSonglistDetailPage> {
     }
     if (!isActive()) return false;
     if (fetchError != null) {
-      snackyy(icon: Broken.info_circle, message: '拉取歌单剩余曲目失败：$fetchError', isError: true);
+      snackyy(icon: Broken.info_circle, message: '拉取${_collectionLabel}剩余曲目失败：$fetchError', isError: true);
       return false;
     }
     return true;
@@ -351,7 +360,9 @@ class _LxSonglistDetailPageState extends State<LxSonglistDetailPage> {
                         ),
                         if (_info.author.isNotEmpty) ...[
                           const SizedBox(width: 6),
-                          Expanded(child: NamidaText(_info.author, style: NText.small, maxLines: 1, overflow: TextOverflow.ellipsis)),
+                          Expanded(
+                            child: NamidaText(_isAlbum ? '歌手 · ${_info.author}' : _info.author, style: NText.small, maxLines: 1, overflow: TextOverflow.ellipsis),
+                          ),
                         ],
                       ],
                     ),
@@ -450,6 +461,7 @@ class _LxSonglistDetailPageState extends State<LxSonglistDetailPage> {
 
   Widget _buildTrack(int index) {
     final track = _tracks[index];
+    final searchAlbum = _isAlbum ? null : () => openAlbumForLxTrack(track, onOpenDownloads: _openDownloads);
     void download({bool forceDialog = false, bool openAdvanced = false}) => LxDownloadActions.downloadTracks(
       [track],
       forceDialog: forceDialog,
@@ -482,8 +494,10 @@ class _LxSonglistDetailPageState extends State<LxSonglistDetailPage> {
             onDownload: download,
             onChooseQualityDownload: () => download(forceDialog: true),
             onShowComments: () => LxCommentPage.openForLxTrack(track),
+            onSearchAlbum: searchAlbum,
           ),
           onShowComments: () => LxCommentPage.openForLxTrack(track),
+          onSearchAlbum: searchAlbum,
           onToggleMultiSelect: _toggleMultiSelect,
           onToggleSelected: () => _toggleSelected(track),
           onLongPressSelect: () => setState(() {
@@ -500,7 +514,7 @@ class _LxSonglistDetailPageState extends State<LxSonglistDetailPage> {
     final error = _error;
     final Widget content;
     if (_loading || _loadingMore) {
-      content = const CircularProgressIndicator(semanticsLabel: '正在加载歌单');
+      content = CircularProgressIndicator(semanticsLabel: '正在加载$_collectionLabel');
     } else if (error != null) {
       content = Column(
         children: [
@@ -513,7 +527,7 @@ class _LxSonglistDetailPageState extends State<LxSonglistDetailPage> {
       content = NamidaButton(text: '加载更多', dense: true, onTap: () => _loadPage(_page + 1));
     } else {
       content = NamidaText(
-        _tracks.isEmpty ? '此歌单暂无歌曲' : '已加载全部',
+        _tracks.isEmpty ? '此${_collectionLabel}暂无歌曲' : '已加载全部',
         style: NText.small,
         color: const NColors(.onSurface, opacity: 0.62),
       );
