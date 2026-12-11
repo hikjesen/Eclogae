@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:eclogae/lx_music/download_meta_resolver.dart';
 import 'package:eclogae/lx_music/video/video_acquirer.dart';
 import 'package:eclogae/lx_music/video/video_contracts.dart';
 import 'package:eclogae/lx_music/video/video_naming.dart';
@@ -24,8 +25,8 @@ void main() {
       expect(best.label, 'M4A · AAC · 204 kbps · 5.2 MB');
       final video = result.entries.single.toPayload(formatSelector: best.formatId, qualityLabel: best.label, estimatedBytes: best.filesize);
       expect(video.identityKey, 'video:bilibili:BV1GJ411x7h7');
-      expect(video.trackNo, isNull);
-      expect(video.albumTitle, isNull);
+      expect(video.meta.trackNumber, isNull);
+      expect(video.meta.album, isNull);
       expect(video.displayArtist, '索尼音乐中国');
       expect(video.targetStem, result.title);
       expect(video.formatSelector, '30280');
@@ -45,11 +46,13 @@ void main() {
       expect(result.entries[2].durationSec, 599);
       expect(result.entries[2].videoId, flat.entries[2].videoId);
       expect(result.entries[2].sourceUrl, 'https://www.bilibili.com/video/BV1ys411472E?p=3');
-      final first = result.entries.first.toPayload(albumTitle: result.title, trackTotal: 16);
+      final sources = [for (final entry in result.entries) entry.toMetaSource(originalTotal: result.originalTotal)];
+      final metas = resolveBatch(sources, LxBatchKind.videoParts, null, defaultGroupName: result.title);
+      final first = result.entries.first.toPayload(meta: metas.first);
       expect(first.identityKey, 'video:bilibili:BV1ys411472E_p1');
-      expect(first.targetStem, '01 - 00 - 序言');
-      expect(first.albumTitle, result.title);
-      expect(first.trackTotal, 16);
+      expect(first.targetStem, '00 - 序言');
+      expect(first.meta.album, result.title);
+      expect((first.meta.trackNumber, first.meta.trackTotal), (1, 16));
       expect(first.coverUrl, result.thumbnailUrl);
     });
 
@@ -92,7 +95,10 @@ void main() {
       expect(second.durationSec, 249);
       expect(second.thumbnailUrl, contains('/XXYlFuWEuKI/'));
       expect(second.sourceUrl, 'https://www.youtube.com/watch?v=XXYlFuWEuKI');
-      expect(second.toPayload(albumTitle: result.title, trackTotal: 200).targetStem, startsWith('002 - '));
+      final source = second.toMetaSource(originalTotal: result.originalTotal);
+      final meta = resolveBatch([source], LxBatchKind.videoParts, null, defaultGroupName: result.title).single;
+      expect((meta.trackNumber, meta.trackTotal), (2, 200));
+      expect(second.toPayload(meta: meta).targetStem, sanitizeVideoSegment(second.title));
       final entries = json['entries'] as List<dynamic>;
       final sparse = parseYtdlpJson({...json, 'entries': [null, entries[1], {...entries[2] as Map<String, dynamic>, 'playlist_index': 7}]});
       expect(sparse.entries.map((e) => e.index), [2, 7]);
@@ -113,7 +119,7 @@ void main() {
   test('empty video IDs fall back to the trimmed URL', () {
     const video = VideoAudioPayload(
       sourceUrl: ' https://example.org/watch ', extractorKey: 'Example', videoId: '',
-      title: 'Title', uploader: 'Artist', siteLabel: 'Example',
+      meta: DownloadMeta(title: 'Title', artist: 'Artist'), siteLabel: 'Example',
     );
     expect(video.identityKey, 'video:url:https://example.org/watch');
     expect(video.targetStem, 'Title');
@@ -124,11 +130,10 @@ void main() {
     expect(sanitizeVideoSegment('... '), '视频音频');
     final longTitle = List.filled(100, '章').join();
     expect(sanitizeVideoSegment(longTitle), List.filled(66, '章').join());
-    final stem = formatVideoTrackStem(title: longTitle, trackNo: 9, trackTotal: 1000);
-    expect(stem, '0009 - ${List.filled(64, '章').join()}');
+    final stem = formatVideoTrackStem(title: longTitle);
+    expect(stem, List.filled(66, '章').join());
     expect(utf8.encode(stem).length, lessThanOrEqualTo(200));
     expect(sanitizeVideoSegment('😀😀', maxUtf8Bytes: 7), '😀');
-    expect(formatIndexPrefix(105, null), '105');
   });
 
   group('probe URL planning', () {

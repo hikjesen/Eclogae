@@ -121,10 +121,10 @@ class DefaultVideoAcquirer implements VideoAcquirer {
       final cover = await _cover(dir, urls.nonNulls);
       checkCanceled();
       final resolvedUploader = (info['uploader'] ?? info['channel'] ?? '') as String;
+      final artist = payload.meta.artistLocked ? payload.meta.artist : (resolvedUploader.isNotEmpty ? resolvedUploader : payload.meta.artist);
       return StagedAudio(
-        audioFile: output, extension: plan.extension, targetStem: payload.targetStem, title: payload.title,
-        artist: resolvedUploader.isNotEmpty ? resolvedUploader : payload.uploader,
-        album: payload.albumTitle ?? '', trackNumber: payload.trackNo, trackTotal: payload.trackTotal,
+        audioFile: output, extension: plan.extension, targetStem: payload.targetStem, title: payload.meta.title,
+        artist: artist, album: payload.meta.album ?? '', trackNumber: payload.meta.trackNumber, trackTotal: payload.meta.trackTotal,
         comment: payload.sourceUrl.isEmpty ? info['webpage_url'] as String? : payload.sourceUrl,
         coverFile: cover, exportLrc: false, resolvedQuality: payload.qualityLabel, cleanup: cleanup,
       );

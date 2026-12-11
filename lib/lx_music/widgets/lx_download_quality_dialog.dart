@@ -20,14 +20,14 @@ class LxDownloadQualityDialog extends StatefulWidget {
     required this.onSelected,
   });
 
-  static Future<String?> show({
+  static Future<({String? quality, bool openAdvanced})?> show({
     required int trackCount,
     LxTrack? singleTrack,
     required LxDownloadSettings initialSettings,
     required String effectiveDir,
     required Future<void> Function(LxDownloadSettings) onSettingsChanged,
   }) async {
-    String? selectedQuality;
+    ({String? quality, bool openAdvanced})? result;
     final key = GlobalKey<_LxDownloadQualityDialogState>();
     await NamidaNavigator.inst.navigateDialog<void>(
       tapToDismiss: () => key.currentState?._saving != true,
@@ -38,10 +38,10 @@ class LxDownloadQualityDialog extends StatefulWidget {
         initialSettings: initialSettings,
         effectiveDir: effectiveDir,
         onSettingsChanged: onSettingsChanged,
-        onSelected: (quality) => selectedQuality = quality,
+        onSelected: (quality) => result = (quality: quality, openAdvanced: quality == null),
       ),
     );
-    return selectedQuality;
+    return result;
   }
 
   final int trackCount;
@@ -49,7 +49,7 @@ class LxDownloadQualityDialog extends StatefulWidget {
   final LxDownloadSettings initialSettings;
   final String effectiveDir;
   final Future<void> Function(LxDownloadSettings) onSettingsChanged;
-  final ValueChanged<String> onSelected;
+  final ValueChanged<String?> onSelected;
 
   @override
   State<LxDownloadQualityDialog> createState() => _LxDownloadQualityDialogState();
@@ -103,7 +103,13 @@ class _LxDownloadQualityDialogState extends State<LxDownloadQualityDialog> {
           normalTitleStyle: true,
           icon: Broken.document_download,
           title: '下载歌曲',
-          actions: const [CancelButton()],
+          actions: [
+            NamidaButton(text: '进阶设置', icon: Broken.setting_4, dense: true, onTap: () {
+              widget.onSelected(null);
+              NamidaNavigator.inst.closeDialog();
+            }),
+            const CancelButton(),
+          ],
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [

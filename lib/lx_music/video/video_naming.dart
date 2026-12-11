@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:math' as math;
 
 String sanitizeVideoSegment(String raw, {int maxUtf8Bytes = 200}) {
   const replacements = {':': '：', '?': '？', '*': '＊', '"': '＂', '<': '＜', '>': '＞', '|': '｜', '/': '／', '\\': '＼'};
@@ -17,14 +16,7 @@ String sanitizeVideoSegment(String raw, {int maxUtf8Bytes = 200}) {
   return result.isEmpty ? '视频音频' : result;
 }
 
-String formatIndexPrefix(int trackNo, int? trackTotal) =>
-    trackNo.toString().padLeft(math.max(2, (trackTotal ?? trackNo).toString().length), '0');
-
-String formatVideoTrackStem({required String title, int? trackNo, int? trackTotal}) {
-  if (trackNo == null) return sanitizeVideoSegment(title);
-  final prefix = '${formatIndexPrefix(trackNo, trackTotal)} - ';
-  return '$prefix${sanitizeVideoSegment(title, maxUtf8Bytes: 200 - prefix.length)}';
-}
+String formatVideoTrackStem({required String title}) => sanitizeVideoSegment(title);
 
 String? normalizeHttpsUrl(String? raw) {
   final url = raw?.trim();

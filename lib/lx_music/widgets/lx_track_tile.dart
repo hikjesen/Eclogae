@@ -23,6 +23,7 @@ class LxTrackTile extends StatelessWidget {
     required this.onPlayNext,
     required this.onDownload,
     required this.onChooseQualityDownload,
+    this.onAdvancedDownload,
     required this.onShowDetails,
     this.onShowComments,
     required this.onToggleMultiSelect,
@@ -43,6 +44,7 @@ class LxTrackTile extends StatelessWidget {
   final VoidCallback onPlayNext;
   final VoidCallback onDownload;
   final VoidCallback onChooseQualityDownload;
+  final VoidCallback? onAdvancedDownload;
   final VoidCallback onShowDetails;
   final VoidCallback? onShowComments;
   final VoidCallback onToggleMultiSelect;
@@ -178,6 +180,7 @@ class LxTrackTile extends StatelessWidget {
                       NamidaPopupItem(icon: Broken.clock, title: '下一首试听', onTap: onPlayNext),
                       NamidaPopupItem(icon: Broken.document_download, title: '下载', hasDividerAbove: true, onTap: onDownload),
                       NamidaPopupItem(icon: Broken.slider_horizontal, title: '选择音质下载', onTap: onChooseQualityDownload),
+                      if (onAdvancedDownload case final advanced?) NamidaPopupItem(icon: Broken.setting_4, title: '进阶下载', onTap: advanced),
                       NamidaPopupItem(icon: Broken.message_text, title: '查看歌词与详情', onTap: onShowDetails),
                       if (showComments != null) NamidaPopupItem(icon: Broken.messages_2, title: '查看评论', onTap: showComments),
                       NamidaPopupItem(icon: Broken.tick_square, title: '多选批量下载', onTap: onToggleMultiSelect),

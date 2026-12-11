@@ -12,10 +12,12 @@ import 'package:eclogae/core/ntheme.dart';
 import 'package:eclogae/core/utils.dart';
 import 'package:eclogae/ui/widgets/custom_widgets.dart';
 
+import '../download_meta_resolver.dart';
 import '../lx_download_manager.dart';
 import '../lx_models.dart';
 import '../lx_settings_page.dart';
 import '../widgets/lx_cover_thumb.dart';
+import '../widgets/lx_download_advanced_editor.dart';
 import '../widgets/lx_source_dialogs.dart';
 import 'video_bridge.dart';
 import 'video_contracts.dart';
@@ -47,6 +49,10 @@ class _VideoParsePageState extends State<VideoParsePage> {
   bool _expandPlaylist = false;
   String? _probeError;
   VideoProbeResult? _result;
+  SingleMetaEdit? _singleEdit;
+  BatchMetaEdit? _batchEdit;
+  List<MetaSource> _sources = [];
+  Map<String, DownloadMeta> _metaByKey = {};
   VideoAudioTrackOption? _track;
   bool _multiSelect = false;
   final _selected = <VideoEntryItem>{};
@@ -112,6 +118,10 @@ class _VideoParsePageState extends State<VideoParsePage> {
       );
       if (!mounted || serial != _requestSerial) return;
       _result = result;
+      _singleEdit = null;
+      _batchEdit = null;
+      _sources = [for (final entry in result.entries) entry.toMetaSource(originalTotal: result.originalTotal)];
+      _resolveMetadata(result);
     } catch (error) {
       if (!mounted || serial != _requestSerial) return;
       _probeError = switch (error) {
@@ -139,9 +149,15 @@ class _VideoParsePageState extends State<VideoParsePage> {
     if (probe) await _probe();
   }
 
-  VideoAudioPayload _payload(VideoEntryItem entry, VideoProbeResult result, [VideoAudioTrackOption? track]) => entry.toPayload(
-    albumTitle: result.isPlaylist ? result.title : null,
-    trackTotal: result.isPlaylist ? result.entries.length : null,
+  void _resolveMetadata(VideoProbeResult result) {
+    final metas = result.isPlaylist
+        ? resolveBatch(_sources, LxBatchKind.videoParts, _batchEdit, defaultGroupName: result.title)
+        : [resolveSingle(_sources.single, _singleEdit)];
+    _metaByKey = {for (final (i, source) in _sources.indexed) source.identityKey: metas[i]};
+  }
+
+  VideoAudioPayload _payload(VideoEntryItem entry, [VideoAudioTrackOption? track]) => entry.toPayload(
+    meta: _metaByKey[entry.identityKey]!,
     formatSelector: track?.formatId ?? VideoAudioPayload.autoFormatSelector,
     qualityLabel: track?.label ?? '自动最佳',
     estimatedBytes: track?.filesize,
@@ -149,14 +165,13 @@ class _VideoParsePageState extends State<VideoParsePage> {
 
   Future<void> _enqueueEntries(List<VideoEntryItem> chosen, {required VideoProbeResult result, VideoAudioTrackOption? selectedTrack}) async {
     if (_enqueueing) return;
+    final payloads = [for (final entry in chosen) _payload(entry, selectedTrack)];
     setState(() => _enqueueing = true);
     try {
       await _downloads.ensureLoaded();
       await _downloads.refreshExistingFiles();
       if (!mounted) return;
-      final subfolderName = result.isPlaylist ? result.title : null;
-      final payloads = [for (final entry in chosen) _payload(entry, result, selectedTrack)];
-      final (:fresh, :onDisk, :inQueue) = _downloads.classifyVideoDuplicates(payloads, subfolderName: subfolderName);
+      final (:fresh, :onDisk, :inQueue) = _downloads.classifyVideoDuplicates(payloads);
       final alreadyQueued = payloads.length == 1 ? '已在下载队列中' : '所选条目均已在下载队列中';
       if (fresh.isEmpty && onDisk.isEmpty) {
         snackyy(icon: Broken.info_circle, message: alreadyQueued);
@@ -168,14 +183,14 @@ class _VideoParsePageState extends State<VideoParsePage> {
           freshCount: fresh.length,
           onDiskCount: onDisk.length,
           inQueueCount: inQueue.length,
-          singleTrackName: payloads.length == 1 ? payloads.single.title : null,
+          singleTrackName: payloads.length == 1 ? payloads.single.displayTitle : null,
         );
         if (!mounted || action == LxDuplicateAction.cancel) return;
       }
       final allowed = {...fresh, if (action == LxDuplicateAction.downloadAll) ...onDisk};
       final finalTargets = [
         for (final payload in payloads)
-          if (allowed.contains(payload) && _downloads.latestTaskForIdentityKey(payload.identityKey, subfolderName: subfolderName)?.isActive != true) payload,
+          if (allowed.contains(payload) && _downloads.latestTaskForIdentityKey(payload.identityKey, subfolderName: payload.meta.subDir)?.isActive != true) payload,
       ];
       if (finalTargets.isEmpty) {
         snackyy(icon: Broken.info_circle, message: alreadyQueued);
@@ -183,7 +198,7 @@ class _VideoParsePageState extends State<VideoParsePage> {
       }
       final options = _downloads.settingsNotifier.value;
       final batchId = result.isPlaylist && finalTargets.length > 1 && options.forceSonglistOrder ? const Uuid().v4() : null;
-      _downloads.enqueueVideo(finalTargets, subfolderName: subfolderName, batchId: batchId);
+      _downloads.enqueueVideo(finalTargets, batchId: batchId);
       if (!mounted) return;
       snackyy(
         icon: Broken.document_download,
@@ -271,6 +286,7 @@ class _VideoParsePageState extends State<VideoParsePage> {
                       ),
                     )),
                   _buildHeader(result),
+                  _buildAdvanced(result),
                   if (!result.isPlaylist) _buildSingle(result),
                 ],
               ],
@@ -286,6 +302,37 @@ class _VideoParsePageState extends State<VideoParsePage> {
       ),
     );
   }
+
+  Widget _buildAdvanced(VideoProbeResult result) => _card(Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      const NamidaText('进阶设置', style: NText.medium),
+      if (result.isPlaylist)
+        LxBatchMetaEditor(
+          key: ObjectKey(result),
+          sources: _sources,
+          kind: LxBatchKind.videoParts,
+          defaultGroupName: result.title,
+          initialEdit: _batchEdit,
+          embedded: true,
+          onChanged: (edit) => setState(() {
+            _batchEdit = edit;
+            _resolveMetadata(result);
+          }),
+        )
+      else
+        LxSingleMetaEditor(
+          key: ObjectKey(result),
+          source: _sources.single,
+          isVideo: true,
+          initialEdit: _singleEdit,
+          onChanged: (edit) => setState(() {
+            _singleEdit = edit;
+            _resolveMetadata(result);
+          }),
+        ),
+    ],
+  ));
 
   Widget _buildInput() => _card(ValueListenableBuilder<TextEditingValue>(
     valueListenable: _url,
@@ -417,7 +464,7 @@ class _VideoParsePageState extends State<VideoParsePage> {
   }
 
   Widget _buildSingle(VideoProbeResult result) {
-    final payload = _payload(result.entries.single, result, _track);
+    final payload = _payload(result.entries.single, _track);
     return _card(Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -437,7 +484,7 @@ class _VideoParsePageState extends State<VideoParsePage> {
           animation: _trackChanges,
           builder: (context, _) {
             final task = _downloads.latestTaskForIdentityKey(payload.identityKey);
-            final exists = _downloads.cachedExistingVideoPath(payload) != null;
+            final exists = _downloads.cachedExistingVideoPath(payload, subfolderName: payload.meta.subDir) != null;
             return Wrap(
               spacing: 8,
               crossAxisAlignment: WrapCrossAlignment.center,
@@ -463,7 +510,7 @@ class _VideoParsePageState extends State<VideoParsePage> {
   }
 
   Widget _buildEntry(VideoProbeResult result, VideoEntryItem entry) {
-    final payload = _payload(entry, result);
+    final payload = _payload(entry);
     final current = entry.index == result.highlightPart;
     void toggle() => setState(() {
       if (!_selected.add(entry)) _selected.remove(entry);
@@ -476,8 +523,8 @@ class _VideoParsePageState extends State<VideoParsePage> {
       child: AnimatedBuilder(
         animation: _trackChanges,
         builder: (context, _) {
-          final task = _downloads.latestTaskForIdentityKey(payload.identityKey, subfolderName: result.title);
-          final completed = _downloads.cachedExistingVideoPath(payload, subfolderName: result.title) != null || task?.stage == LxDownloadStage.completed;
+          final task = _downloads.latestTaskForIdentityKey(payload.identityKey, subfolderName: payload.meta.subDir);
+          final completed = _downloads.cachedExistingVideoPath(payload, subfolderName: payload.meta.subDir) != null;
           final subtitle = [
             if (entry.uploader.isNotEmpty) entry.uploader,
             if (entry.durationSec case final seconds?) _duration(seconds),
@@ -507,8 +554,8 @@ class _VideoParsePageState extends State<VideoParsePage> {
                 else
                   NamidaIconButton(
                     icon: completed ? Broken.tick_circle : Broken.document_download,
-                    tooltip: () => completed ? '已下载 · 查看下载' : '下载音频',
-                    onPressed: completed ? _openDownloads : _enqueueing ? null : () => _enqueueEntries([entry], result: result),
+                    tooltip: () => completed ? '本地已有，点击重新下载' : '下载音频',
+                    onPressed: _enqueueing ? null : () => _enqueueEntries([entry], result: result),
                   ),
               ],
             ),

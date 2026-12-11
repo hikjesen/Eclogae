@@ -1,5 +1,6 @@
 import 'package:eclogae/class/track.dart';
 
+import 'download_meta_resolver.dart';
 import 'lx_preview_player.dart';
 import 'video/video_contracts.dart';
 
@@ -68,6 +69,15 @@ class LxTrack {
   final Map<String, dynamic> rawMusicInfo;
 
   String get uniqueKey => '${source.code}:$id';
+
+  MetaSource toMetaSource({int? originalIndex, int? originalTotal}) => MetaSource(
+    identityKey: uniqueKey,
+    title: name,
+    artist: singer,
+    album: albumName,
+    originalIndex: originalIndex,
+    originalTotal: originalTotal,
+  );
 
   int get durationMs {
     final parts = interval.trim().split(':');
@@ -557,6 +567,7 @@ class LxDownloadTask {
     required LxTrack track,
     required String requestedQuality,
     required DateTime createdAt,
+    DownloadMeta? meta,
     String? subfolderName,
     String? batchId,
     LxDownloadStage stage = LxDownloadStage.queued,
@@ -573,9 +584,9 @@ class LxDownloadTask {
     String? errorMessage,
   }) => LxDownloadTask(
     id: id,
-    payload: LxMusicPayload(track: track, requestedQuality: requestedQuality),
+    payload: LxMusicPayload(track: track, requestedQuality: requestedQuality, meta: meta),
     createdAt: createdAt,
-    subfolderName: subfolderName,
+    subfolderName: subfolderName ?? meta?.subDir,
     batchId: batchId,
     stage: stage,
     resolvedQuality: resolvedQuality,
@@ -613,7 +624,7 @@ class LxDownloadTask {
     id: id,
     payload: payload,
     createdAt: createdAt,
-    subfolderName: subfolderName,
+    subfolderName: subfolderName ?? payload.meta.subDir,
     batchId: batchId,
     stage: stage,
     resolvedQuality: resolvedQuality,

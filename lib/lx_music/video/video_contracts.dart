@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import '../download_meta_resolver.dart';
 import '../lx_download_manager.dart';
 import '../lx_models.dart';
 import 'video_naming.dart';
@@ -7,6 +8,7 @@ import 'video_naming.dart';
 sealed class LxDownloadPayload {
   const LxDownloadPayload();
 
+  DownloadMeta get meta;
   String get identityKey;
   String get displayTitle;
   String get displayArtist;
@@ -17,7 +19,11 @@ sealed class LxDownloadPayload {
 }
 
 final class LxMusicPayload extends LxDownloadPayload {
-  const LxMusicPayload({required this.track, required this.requestedQuality});
+  LxMusicPayload({required this.track, required this.requestedQuality, DownloadMeta? meta})
+      : meta = meta ?? DownloadMeta(title: track.name, artist: track.singer, album: track.albumName.isEmpty ? null : track.albumName);
+
+  @override
+  final DownloadMeta meta;
 
   final LxTrack track;
   final String requestedQuality;
@@ -25,9 +31,9 @@ final class LxMusicPayload extends LxDownloadPayload {
   @override
   String get identityKey => track.uniqueKey;
   @override
-  String get displayTitle => track.name;
+  String get displayTitle => meta.title;
   @override
-  String get displayArtist => track.singer;
+  String get displayArtist => meta.artist;
   @override
   String? get coverUrl => track.picUrl;
   @override
@@ -35,7 +41,7 @@ final class LxMusicPayload extends LxDownloadPayload {
   @override
   String get badgeLabel => requestedQuality;
   @override
-  String get targetStem => LxDownloadManager.baseFilenameFor(track);
+  String get targetStem => LxDownloadManager.baseFilenameForMeta(artist: meta.artist, title: meta.title);
 }
 
 final class VideoAudioPayload extends LxDownloadPayload {
@@ -43,12 +49,8 @@ final class VideoAudioPayload extends LxDownloadPayload {
     required this.sourceUrl,
     required this.extractorKey,
     required this.videoId,
-    required this.title,
-    required this.uploader,
+    required this.meta,
     required this.siteLabel,
-    this.albumTitle,
-    this.trackNo,
-    this.trackTotal,
     this.thumbnailUrl,
     this.fallbackThumbnailUrls = const <String>[],
     this.formatSelector = autoFormatSelector,
@@ -61,12 +63,9 @@ final class VideoAudioPayload extends LxDownloadPayload {
   final String sourceUrl;
   final String extractorKey;
   final String videoId;
-  final String title;
-  final String uploader;
+  @override
+  final DownloadMeta meta;
   final String siteLabel;
-  final String? albumTitle;
-  final int? trackNo;
-  final int? trackTotal;
   final String? thumbnailUrl;
   final List<String> fallbackThumbnailUrls;
   final String formatSelector;
@@ -76,9 +75,9 @@ final class VideoAudioPayload extends LxDownloadPayload {
   @override
   String get identityKey => videoId.isEmpty ? 'video:url:${sourceUrl.trim()}' : 'video:${extractorKey.toLowerCase()}:$videoId';
   @override
-  String get displayTitle => title;
+  String get displayTitle => meta.title;
   @override
-  String get displayArtist => uploader;
+  String get displayArtist => meta.artist;
   @override
   String? get coverUrl => thumbnailUrl;
   @override
@@ -86,7 +85,7 @@ final class VideoAudioPayload extends LxDownloadPayload {
   @override
   String get badgeLabel => qualityLabel;
   @override
-  String get targetStem => formatVideoTrackStem(title: title, trackNo: trackNo, trackTotal: trackTotal);
+  String get targetStem => formatVideoTrackStem(title: meta.title);
 }
 
 class StagedAudio {

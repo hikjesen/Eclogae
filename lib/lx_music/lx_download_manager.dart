@@ -17,6 +17,7 @@ import 'package:eclogae/controller/settings_controller.dart';
 import 'package:eclogae/controller/tagger_controller.dart';
 import 'package:eclogae/core/constants.dart';
 
+import 'download_meta_resolver.dart';
 import 'lx_audio_sniffer.dart';
 import 'lx_bridge_service.dart';
 import 'lx_download_resolver.dart';
@@ -187,9 +188,15 @@ class LxDownloadManager {
       _existingFilesByDir[normalizeDirKey(resolveTargetDir(subfolderName: subfolderName))]?[baseFilenameFor(track).toLowerCase()];
 
   String? findExistingAudioPath(LxTrack track, {String? subfolderName}) {
+    return _findStemInDir(baseFilenameFor(track), subfolderName);
+  }
+
+  String? findExistingAudioPathForMeta(DownloadMeta meta, {String? subfolderName}) =>
+      _findStemInDir(baseFilenameForMeta(artist: meta.artist, title: meta.title), subfolderName ?? meta.subDir);
+
+  String? _findStemInDir(String stem, String? subfolderName) {
     final directory = resolveTargetDir(subfolderName: subfolderName);
-    final base = baseFilenameFor(track);
-    return _findAudioPath(base, _existingFilesByDir[normalizeDirKey(directory)]?[base.toLowerCase()], directory: directory);
+    return _findAudioPath(stem, _existingFilesByDir[normalizeDirKey(directory)]?[stem.toLowerCase()], directory: directory);
   }
 
   String? cachedExistingAudioPathAnywhere(LxTrack track) => _existingFilesAnyDir[baseFilenameFor(track).toLowerCase()];
@@ -210,13 +217,10 @@ class LxDownloadManager {
   }
 
   String? cachedExistingVideoPath(VideoAudioPayload item, {String? subfolderName}) =>
-      _existingFilesByDir[normalizeDirKey(resolveTargetDir(subfolderName: subfolderName))]?[item.targetStem.toLowerCase()];
+      _existingFilesByDir[normalizeDirKey(resolveTargetDir(subfolderName: item.meta.subDir ?? subfolderName))]?[item.targetStem.toLowerCase()];
 
-  String? findExistingVideoPath(VideoAudioPayload item, {String? subfolderName}) {
-    final directory = resolveTargetDir(subfolderName: subfolderName);
-    final stem = item.targetStem;
-    return _findAudioPath(stem, _existingFilesByDir[normalizeDirKey(directory)]?[stem.toLowerCase()], directory: directory);
-  }
+  String? findExistingVideoPath(VideoAudioPayload item, {String? subfolderName}) =>
+      _findStemInDir(item.targetStem, item.meta.subDir ?? subfolderName);
 
   LxDownloadTask? latestTaskForIdentityKey(String identityKey, {String? subfolderName}) =>
       selectLatestTaskForIdentityKey(tasksNotifier.value, identityKey, normalizeDirKey(resolveTargetDir(subfolderName: subfolderName)));
@@ -247,6 +251,9 @@ class LxDownloadManager {
     return _classify(tracks, (track) => track.uniqueKey, (track) => findExistingAudioPath(track, subfolderName: subfolderName));
   }
 
+  ({List<LxMusicPayload> fresh, List<LxMusicPayload> inQueue, List<LxMusicPayload> onDisk}) classifyMusicPayloads(Iterable<LxMusicPayload> payloads) =>
+      _classify(payloads, (item) => item.identityKey, (item) => findExistingAudioPathForMeta(item.meta));
+
   ({List<VideoAudioPayload> fresh, List<VideoAudioPayload> inQueue, List<VideoAudioPayload> onDisk}) classifyVideoDuplicates(
     Iterable<VideoAudioPayload> items, {
     String? subfolderName,
@@ -274,26 +281,27 @@ class LxDownloadManager {
 
   List<LxDownloadTask> enqueueBatch(Iterable<LxTrack> tracks, {String? quality, String? subfolderName, String? batchId}) {
     final requested = quality ?? settingsNotifier.value.effectiveQuickQuality;
-    final normalizedSubfolder = sanitizeSubfolderName(subfolderName);
-    final now = DateTime.now();
-    final added = [
+    return _enqueue([
       for (final track in tracks)
-        LxDownloadTask.music(id: const Uuid().v4(), track: track, requestedQuality: requested, createdAt: now, subfolderName: normalizedSubfolder, batchId: batchId),
-    ];
-    if (added.isEmpty) return added;
-    if (quality == null && !_settingsLoaded) _useLoadedQuality.addAll(added.map((task) => task.id));
-    _publish([...tasksNotifier.value, ...added]);
-    _startWorkers();
-    return added;
+        LxMusicPayload(track: track, requestedQuality: requested, meta: resolveSingle(track.toMetaSource(), null, subDir: subfolderName)),
+    ], batchId: batchId, useLoadedQuality: quality == null && !_settingsLoaded);
   }
 
-  List<LxDownloadTask> enqueueVideo(Iterable<VideoAudioPayload> items, {String? subfolderName, String? batchId}) {
-    final normalizedSubfolder = sanitizeSubfolderName(subfolderName);
+  List<LxDownloadTask> enqueuePayloads(Iterable<LxMusicPayload> payloads, {String? batchId}) => _enqueue(payloads, batchId: batchId);
+
+  List<LxDownloadTask> enqueueVideo(Iterable<VideoAudioPayload> items, {String? subfolderName, String? batchId}) =>
+      _enqueue(items, subfolderName: subfolderName, batchId: batchId);
+
+  List<LxDownloadTask> _enqueue(Iterable<LxDownloadPayload> items, {String? subfolderName, String? batchId, bool useLoadedQuality = false}) {
     final now = DateTime.now();
     final added = [
       for (final item in items)
-        LxDownloadTask.video(id: const Uuid().v4(), payload: item, createdAt: now, subfolderName: normalizedSubfolder, batchId: batchId),
+        LxDownloadTask(
+          id: const Uuid().v4(), payload: item, createdAt: now,
+          subfolderName: sanitizeSubfolderName(item.meta.subDir ?? subfolderName), batchId: batchId,
+        ),
     ];
+    if (useLoadedQuality) _useLoadedQuality.addAll(added.map((task) => task.id));
     if (added.isNotEmpty) {
       _publish([...tasksNotifier.value, ...added]);
       _startWorkers();
@@ -407,7 +415,7 @@ class LxDownloadManager {
         _replace(_queuedCopy(task, reuseAudio: false).copyWith(stage: LxDownloadStage.resolving));
       }
       if (_useLoadedQuality.remove(id)) {
-        _replace(_find(id)!.copyWith(payload: LxMusicPayload(track: task.musicTrack!, requestedQuality: options.effectiveQuickQuality)));
+        _replace(_find(id)!.copyWith(payload: LxMusicPayload(track: task.musicTrack!, requestedQuality: options.effectiveQuickQuality, meta: task.payload.meta)));
       }
       final current = _find(id)!;
       if (current.savedPath == null) {
@@ -487,8 +495,9 @@ class LxDownloadManager {
       _checkCanceled(id);
       final extension = await LxAudioSniffer.verifyAndDetectExtension(part);
       return StagedAudio(
-        audioFile: part, extension: extension, targetStem: payload.targetStem, title: payload.displayTitle,
-        artist: payload.displayArtist, album: payload.track.albumName, exportLrc: options.exportLrc, lxTagSource: resolved.track,
+        audioFile: part, extension: extension, targetStem: payload.targetStem, title: payload.meta.title,
+        artist: payload.meta.artist, album: payload.meta.album ?? '', trackNumber: payload.meta.trackNumber, trackTotal: payload.meta.trackTotal,
+        exportLrc: options.exportLrc, lxTagSource: resolved.track,
         resolvedQuality: resolved.quality, resolvedSource: resolved.track.source, resolveDetail: resolved.detail,
         cleanup: () => _deleteTemp(part),
       );
@@ -570,8 +579,10 @@ class LxDownloadManager {
     if (_running[id]!.cancelRequested) throw const DownloadCanceledException();
   }
 
-  static String baseFilenameFor(LxTrack track) {
-    final label = track.singer.isEmpty ? track.name : '${track.singer} - ${track.name}';
+  static String baseFilenameFor(LxTrack track) => baseFilenameForMeta(artist: track.singer, title: track.name);
+
+  static String baseFilenameForMeta({required String artist, required String title}) {
+    final label = artist.isEmpty ? title : '$artist - $title';
     final name = _sanitizePathSegment(label);
     return name.isEmpty ? '在线曲库' : name;
   }

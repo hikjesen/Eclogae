@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:eclogae/lx_music/download_meta_resolver.dart';
 import 'package:eclogae/lx_music/lx_download_manager.dart';
 import 'package:eclogae/lx_music/lx_models.dart';
 import 'package:eclogae/lx_music/video/video_contracts.dart';
@@ -19,7 +20,7 @@ LxDownloadTask _task(String id, {String? batchId}) => LxDownloadTask.music(
 
 const _video = VideoAudioPayload(
   sourceUrl: 'https://example.org/video/song', extractorKey: 'Example', videoId: 'song',
-  title: 'A video', uploader: 'Artist', siteLabel: 'Example',
+  meta: DownloadMeta(title: 'A video', artist: 'Artist'), siteLabel: 'Example',
 );
 
 void main() {
@@ -62,6 +63,39 @@ void main() {
     expect(manager.cachedExistingVideoPath(_video, subfolderName: 'B'), isNull);
     expect(manager.findExistingVideoPath(_video, subfolderName: 'B'), isNull);
     expect(manager.classifyVideoDuplicates([_video], subfolderName: 'B').fresh, [_video]);
+    const edited = VideoAudioPayload(
+      sourceUrl: 'https://example.org/other', extractorKey: 'Example', videoId: 'other', siteLabel: 'Example',
+      meta: DownloadMeta(title: 'A video', artist: 'New artist', subDir: 'A', trackNumber: 4),
+    );
+    expect(manager.classifyVideoDuplicates([edited], subfolderName: 'B').onDisk, [edited]);
+    expect(LxDownloadTask.video(id: 'video', payload: edited, createdAt: DateTime.utc(2026)).subfolderName, 'A');
+  });
+
+  test('music duplicate checks use edited paths on disk and original identity in the active queue', () async {
+    final root = await Directory.systemTemp.createTemp('music-duplicates-');
+    final manager = LxDownloadManager.inst;
+    final previous = manager.settingsNotifier.value;
+    final previousTasks = manager.tasksNotifier.value;
+    addTearDown(() async {
+      manager.tasksNotifier.value = previousTasks;
+      manager.settingsNotifier.value = previous;
+      await root.delete(recursive: true);
+    });
+    manager.settingsNotifier.value = previous.copyWith(downloadDir: root.path, archiveSonglistToSubfolder: true);
+    final track = _track('original');
+    const meta = DownloadMeta(title: 'Edited/Title', artist: 'Edited artist', subDir: 'Folder', trackNumber: 7, trackTotal: 18);
+    final edited = LxMusicPayload(track: track, requestedQuality: 'flac', meta: meta);
+    final original = LxMusicPayload(track: track, requestedQuality: 'flac');
+    final folder = await Directory('${root.path}/Folder').create();
+    await File('${folder.path}/Edited artist - Edited_Title.flac').create();
+    await manager.refreshExistingFiles();
+    expect(manager.classifyMusicPayloads([edited]).onDisk, [edited]);
+    expect(manager.classifyMusicPayloads([original]).fresh, [original]);
+    final task = LxDownloadTask.music(id: 'task', track: track, requestedQuality: 'flac', createdAt: DateTime.utc(2026), meta: meta);
+    expect(task.subfolderName, 'Folder');
+    expect(task.copyWith(stage: LxDownloadStage.downloading).payload.meta, same(meta));
+    manager.tasksNotifier.value = [task];
+    expect(manager.classifyMusicPayloads([original, edited]).inQueue, [original, edited]);
   });
 
   test('video settings default off and round-trip independently', () {
@@ -128,16 +162,17 @@ void main() {
   });
 
   group('selectOrderedTargets', () {
-    final first = _track('on disk first');
-    final second = _track('fresh second');
-    final third = _track('in queue');
-    final fourth = _track('on disk fourth');
-    final fifth = _track('fresh fifth');
+    LxMusicPayload payload(String id) => LxMusicPayload(track: _track(id), requestedQuality: 'flac');
+    final first = payload('on disk first');
+    final second = payload('fresh second');
+    final third = payload('in queue');
+    final fourth = payload('on disk fourth');
+    final fifth = payload('fresh fifth');
 
-    List<LxTrack> select({required bool onlyFresh}) => LxDownloadActions.selectOrderedTargets(
-      tracks: [first, second, third, fourth, fifth],
-      inQueueKeys: {third.uniqueKey},
-      onDiskKeys: {first.uniqueKey, fourth.uniqueKey},
+    List<LxMusicPayload> select({required bool onlyFresh}) => LxDownloadActions.selectOrderedTargets(
+      payloads: [first, second, third, fourth, fifth],
+      inQueueKeys: {third.identityKey},
+      onDiskKeys: {first.identityKey, fourth.identityKey},
       onlyFresh: onlyFresh,
     );
 

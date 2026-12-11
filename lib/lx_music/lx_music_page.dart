@@ -17,6 +17,7 @@ import 'package:eclogae/core/ntheme.dart';
 import 'package:eclogae/core/utils.dart';
 import 'package:eclogae/ui/widgets/custom_widgets.dart';
 
+import 'download_meta_resolver.dart';
 import 'lx_bridge_service.dart';
 import 'lx_comment_page.dart';
 import 'lx_download_manager.dart';
@@ -303,11 +304,13 @@ class _SearchSectionState extends State<_SearchSection> with WidgetsBindingObser
     if (!_multiSelect) _selected.clear();
   });
 
-  Future<void> _downloadSelected() async {
+  Future<void> _downloadSelected({bool openAdvanced = false}) async {
     final key = _scrollKey;
     final tracks = _search.songState.items.where((track) => _selected.contains(track.uniqueKey)).toList();
     setState(() => _downloadingSelected = true);
-    final added = await LxDownloadActions.downloadTracks(tracks, onOpenDownloads: widget.onShowDownloads);
+    final added = await LxDownloadActions.downloadTracks(
+      tracks, batchKind: LxBatchKind.multiSelect, openAdvanced: openAdvanced, onOpenDownloads: widget.onShowDownloads,
+    );
     if (!mounted) return;
     setState(() {
       _downloadingSelected = false;
@@ -504,10 +507,15 @@ class _SearchSectionState extends State<_SearchSection> with WidgetsBindingObser
             }),
           ),
           NamidaButton(
-            text: '下载(${_selected.length})',
+            text: '下载所选',
             dense: true,
             enabled: _selected.isNotEmpty && !_downloadingSelected,
-            onTap: _downloadSelected,
+            onTap: () => _downloadSelected(),
+          ),
+          NamidaButton(
+            text: '进阶下载', icon: Broken.setting_4, dense: true,
+            enabled: _selected.isNotEmpty && !_downloadingSelected,
+            onTap: () => _downloadSelected(openAdvanced: true),
           ),
           NamidaButton(text: '取消', dense: true, onTap: _toggleMultiSelect),
         ],
@@ -670,6 +678,7 @@ class _SearchSectionState extends State<_SearchSection> with WidgetsBindingObser
           onPlayNext: () => _preview.playNext(track),
           onDownload: download,
           onChooseQualityDownload: chooseQuality,
+          onAdvancedDownload: () => LxDownloadActions.downloadTracks([track], openAdvanced: true, onOpenDownloads: widget.onShowDownloads),
           onShowDetails: () => LxLyricsSheet.show(
             track: track,
             playableTrack: task?.stage == LxDownloadStage.completed ? task?.indexedTrack : null,

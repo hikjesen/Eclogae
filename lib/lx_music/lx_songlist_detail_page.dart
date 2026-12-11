@@ -13,6 +13,7 @@ import 'package:eclogae/core/ntheme.dart';
 import 'package:eclogae/core/utils.dart';
 import 'package:eclogae/ui/widgets/custom_widgets.dart';
 
+import 'download_meta_resolver.dart';
 import 'lx_bridge_service.dart';
 import 'lx_comment_page.dart';
 import 'lx_download_manager.dart';
@@ -114,7 +115,17 @@ class _LxSonglistDetailPageState extends State<LxSonglistDetailPage> {
   bool get _canDownloadAll => _tracks.isNotEmpty && !_loading && !_loadingMore && !_fetchingAll && !_downloadingAll && !_downloadingSelected;
   bool get _canDownloadSelected => _selected.isNotEmpty && !_fetchingAll && !_downloadingAll && !_downloadingSelected;
 
-  Future<void> _downloadAll() async {
+  Future<bool> _downloadBatch(List<LxTrack> tracks, {required bool openAdvanced}) => LxDownloadActions.downloadTracks(
+    tracks,
+    batchKind: LxBatchKind.playlist,
+    subfolderName: _info.name,
+    originalIndices: {for (final (i, track) in _tracks.indexed) track.uniqueKey: i + 1},
+    originalTotal: _total ?? _tracks.length,
+    openAdvanced: openAdvanced,
+    onOpenDownloads: _openDownloads,
+  );
+
+  Future<void> _downloadAll({bool openAdvanced = false}) async {
     if (!_canDownloadAll) return;
     setState(() {
       _fetchingAll = _hasMore;
@@ -129,7 +140,7 @@ class _LxSonglistDetailPageState extends State<LxSonglistDetailPage> {
           _downloadingAll = true;
         });
       }
-      await LxDownloadActions.downloadTracks(_tracks, subfolderName: _info.name, isSonglistBatch: true, onOpenDownloads: _openDownloads);
+      await _downloadBatch(_tracks, openAdvanced: openAdvanced);
     } finally {
       if (mounted) {
         setState(() {
@@ -240,11 +251,11 @@ class _LxSonglistDetailPageState extends State<LxSonglistDetailPage> {
     if (!_selected.add(key)) _selected.remove(key);
   });
 
-  Future<void> _downloadSelected() async {
+  Future<void> _downloadSelected({bool openAdvanced = false}) async {
     if (!_canDownloadSelected) return;
     final selected = _tracks.where((track) => _selected.contains(track.uniqueKey)).toList();
     setState(() => _downloadingSelected = true);
-    final added = await LxDownloadActions.downloadTracks(selected, subfolderName: _info.name, isSonglistBatch: true, onOpenDownloads: _openDownloads);
+    final added = await _downloadBatch(selected, openAdvanced: openAdvanced);
     if (!mounted) return;
     setState(() {
       _downloadingSelected = false;
@@ -386,7 +397,11 @@ class _LxSonglistDetailPageState extends State<LxSonglistDetailPage> {
                 icon: Broken.document_download,
                 dense: true,
                 enabled: _canDownloadAll,
-                onTap: _downloadAll,
+                onTap: () => _downloadAll(),
+              ),
+              NamidaButton(
+                text: '进阶下载', icon: Broken.setting_4, dense: true,
+                enabled: _canDownloadAll, onTap: () => _downloadAll(openAdvanced: true),
               ),
               NamidaButton(
                 text: '多选',
@@ -419,7 +434,11 @@ class _LxSonglistDetailPageState extends State<LxSonglistDetailPage> {
                       }
                     }),
                   ),
-                  NamidaButton(text: '下载所选', dense: true, enabled: _canDownloadSelected, onTap: _downloadSelected),
+                  NamidaButton(text: '下载所选', dense: true, enabled: _canDownloadSelected, onTap: () => _downloadSelected()),
+                  NamidaButton(
+                    text: '进阶下载', icon: Broken.setting_4, dense: true,
+                    enabled: _canDownloadSelected, onTap: () => _downloadSelected(openAdvanced: true),
+                  ),
                   NamidaButton(text: '取消', dense: true, onTap: _toggleMultiSelect),
                 ],
               ),
@@ -431,8 +450,15 @@ class _LxSonglistDetailPageState extends State<LxSonglistDetailPage> {
 
   Widget _buildTrack(int index) {
     final track = _tracks[index];
-    void download() => LxDownloadActions.downloadTracks([track], subfolderName: _info.name, onOpenDownloads: _openDownloads);
-    void chooseQuality() => LxDownloadActions.downloadTracks([track], forceDialog: true, subfolderName: _info.name, onOpenDownloads: _openDownloads);
+    void download({bool forceDialog = false, bool openAdvanced = false}) => LxDownloadActions.downloadTracks(
+      [track],
+      forceDialog: forceDialog,
+      openAdvanced: openAdvanced,
+      originalIndices: {track.uniqueKey: index + 1},
+      originalTotal: _total ?? _tracks.length,
+      subfolderName: _info.name,
+      onOpenDownloads: _openDownloads,
+    );
     return AnimatedBuilder(
       key: ValueKey(track.uniqueKey),
       animation: _trackChanges,
@@ -449,11 +475,12 @@ class _LxSonglistDetailPageState extends State<LxSonglistDetailPage> {
           onPreviewPlay: () => _preview.playQueue(_tracks, initialIndex: index, sourceTitle: _info.name),
           onPlayNext: () => _preview.playNext(track),
           onDownload: download,
-          onChooseQualityDownload: chooseQuality,
+          onChooseQualityDownload: () => download(forceDialog: true),
+          onAdvancedDownload: () => download(openAdvanced: true),
           onShowDetails: () => LxLyricsSheet.show(
             track: track,
             onDownload: download,
-            onChooseQualityDownload: chooseQuality,
+            onChooseQualityDownload: () => download(forceDialog: true),
             onShowComments: () => LxCommentPage.openForLxTrack(track),
           ),
           onShowComments: () => LxCommentPage.openForLxTrack(track),

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:uuid/uuid.dart';
 
+import '../download_meta_resolver.dart';
 import '../lx_bridge_service.dart';
 import '../lx_http_proxy.dart';
 import 'video_bridge.dart';
@@ -60,9 +61,18 @@ class VideoEntryItem {
   final String? thumbnailUrl;
   final List<String> fallbackThumbnailUrls;
 
+  String get identityKey => videoId.isEmpty ? 'video:url:${sourceUrl.trim()}' : 'video:${extractorKey.toLowerCase()}:$videoId';
+
+  MetaSource toMetaSource({int? originalTotal}) => MetaSource(
+    identityKey: identityKey,
+    title: title,
+    artist: uploader,
+    originalIndex: originalTotal == null ? null : index,
+    originalTotal: originalTotal,
+  );
+
   VideoAudioPayload toPayload({
-    String? albumTitle,
-    int? trackTotal,
+    DownloadMeta? meta,
     String formatSelector = VideoAudioPayload.autoFormatSelector,
     String qualityLabel = '自动最佳',
     int? estimatedBytes,
@@ -70,12 +80,8 @@ class VideoEntryItem {
     sourceUrl: sourceUrl,
     extractorKey: extractorKey,
     videoId: videoId,
-    title: title,
-    uploader: uploader,
+    meta: meta ?? resolveSingle(toMetaSource(), null),
     siteLabel: siteLabel,
-    albumTitle: albumTitle,
-    trackNo: albumTitle != null || trackTotal != null ? index : null,
-    trackTotal: trackTotal,
     thumbnailUrl: thumbnailUrl,
     fallbackThumbnailUrls: fallbackThumbnailUrls,
     formatSelector: formatSelector,
@@ -94,6 +100,7 @@ class VideoProbeResult {
     required this.sourceUrl,
     required this.entries,
     required this.audioTracks,
+    this.originalTotal,
     this.thumbnailUrl,
     this.durationSec,
     this.highlightPart,
@@ -110,6 +117,7 @@ class VideoProbeResult {
   final int? durationSec;
   final List<VideoEntryItem> entries;
   final List<VideoAudioTrackOption> audioTracks;
+  final int? originalTotal;
   final int? highlightPart;
   final String? expandablePlaylistUrl;
 }
@@ -217,6 +225,7 @@ VideoProbeResult parseYtdlpJson(
   if (entries.isEmpty) throw const FormatException('未找到可下载的视频条目');
   return VideoProbeResult(
     isPlaylist: playlist, title: title, uploader: artist, siteLabel: videoSiteLabel(key), extractorKey: key, sourceUrl: url,
+    originalTotal: playlist ? (json['playlist_count'] as num?)?.toInt() ?? rawEntries.length : null,
     entries: entries, audioTracks: playlist ? const <VideoAudioTrackOption>[] : _audioTracks(formats ?? const <dynamic>[]),
     durationSec: (json['duration'] as num?)?.toInt(), thumbnailUrl: cover, highlightPart: highlightPart, expandablePlaylistUrl: expandablePlaylistUrl,
   );
