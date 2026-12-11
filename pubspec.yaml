@@ -36,6 +36,11 @@ dependency_overrides:
     git:
       url: https://github.com/MSOB7YY/android_libcpp_shared
       ref: copy-libcpp-to-output
+  just_audio:
+    git:
+      url: https://github.com/MSOB7YY/just_audio
+      path: just_audio/
+      ref: 4b4867de93dc01b356681c7c24cfd88a5b1d4005
   just_audio_platform_interface:
     git:
       url: https://github.com/MSOB7YY/just_audio
