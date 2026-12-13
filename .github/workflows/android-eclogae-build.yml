@@ -19,6 +19,13 @@ jobs:
           submodules: false
           persist-credentials: false
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Run offline LX Music SDK smoke tests
+        run: node tools/lx_music_sdk/smoke_test.mjs --offline
+
       - name: Initialize required submodules
         run: git submodule update --init --depth 1 external/party_relay
 
@@ -37,7 +44,12 @@ jobs:
         run: dart analyze --no-fatal-warnings lib packages_compat
 
       - name: Run targeted unit tests
-        run: flutter test test/pull_gesture_test.dart test/lx_download_queue_test.dart test/download_meta_resolver_test.dart test/video_pipeline_test.dart test/lx_search_dropdown_test.dart test/resume_position_policy_test.dart test/floating_lyrics_idle_and_filter_test.dart test/album_candidates_test.dart
+        run: flutter test test/pull_gesture_test.dart test/lx_download_queue_test.dart test/download_meta_resolver_test.dart test/video_pipeline_test.dart test/lx_search_dropdown_test.dart test/resume_position_policy_test.dart test/floating_lyrics_idle_and_filter_test.dart test/album_candidates_test.dart test/lx_collection_paging_test.dart
+
+      - name: Run compat package unit tests
+        run: |
+          (cd packages_compat/basic_audio_handler && flutter pub get && flutter test)
+          (cd packages_compat/playlist_manager && flutter pub get && flutter test)
 
   build_android_arm64:
     needs: check

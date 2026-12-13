@@ -13,9 +13,11 @@ dependencies:
   nampack:
     git:
       url: https://github.com/MSOB7YY/nampack
+      ref: 04335e2cd42d4f55ccea83addb4dd4982523b864
   namico_login_manager:
     path: ../namico_login_manager
   rhttp:
     git:
       url: https://codeberg.org/MSOB7YY/rhttp
       path: rhttp
+      ref: 7a0fb576c7dc916e3671e164aec0c4bcf919bc08

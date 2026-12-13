@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import 'package:eclogae/base/pull_refresh_core.dart';
@@ -15,6 +17,7 @@ import 'package:eclogae/ui/widgets/custom_widgets.dart';
 
 import 'download_meta_resolver.dart';
 import 'lx_bridge_service.dart';
+import 'lx_collection_paging.dart';
 import 'lx_comment_page.dart';
 import 'lx_download_manager.dart';
 import 'lx_models.dart';
@@ -75,6 +78,8 @@ class _LxSonglistDetailPageState extends State<LxSonglistDetailPage> {
 
   bool get _isAlbum => widget.kind == LxCollectionKind.album;
   String get _collectionLabel => _isAlbum ? '专辑' : '歌单';
+  String get _incompleteMessage =>
+      _total == null ? '${_collectionLabel}曲目加载不完整，已获取 ${_tracks.length} 首' : '${_collectionLabel}曲目加载不完整，已获取 ${_tracks.length} / $_total 首';
 
   Future<LxSonglistDetail> _fetchPage(int page) {
     final fetch = _isAlbum ? LxBridgeService.inst.getAlbumDetail : LxBridgeService.inst.getSonglistDetail;
@@ -108,7 +113,7 @@ class _LxSonglistDetailPageState extends State<LxSonglistDetailPage> {
         ];
         if (first) _selected.retainAll(seen);
         _page = detail.page;
-        _total = detail.total;
+        _total = first ? detail.total : math.max(_total!, detail.total);
         _hasMore = detail.hasMore;
         _loading = false;
         _loadingMore = false;
@@ -163,6 +168,10 @@ class _LxSonglistDetailPageState extends State<LxSonglistDetailPage> {
         });
       }
     }
+  }
+
+  void _showIncompleteTracks() {
+    snackyy(icon: Broken.info_circle, message: '$_incompleteMessage，未开始下载', isError: true);
   }
 
   Future<bool> _fetchRemainingTracks() async {
@@ -220,22 +229,27 @@ class _LxSonglistDetailPageState extends State<LxSonglistDetailPage> {
           dialogOpen = false;
         });
 
-    final seen = _tracks.map((track) => track.uniqueKey).toSet();
+    late final LxCollectionPagingResult result;
     Object? fetchError;
     try {
-      while (_hasMore && !canceled) {
-        final detail = await _fetchPage(_page + 1);
-        if (!isActive()) return false;
-        final added = detail.tracks.where((track) => seen.add(track.uniqueKey)).toList();
-        setState(() {
-          _info = detail.info;
-          _tracks = [..._tracks, ...added];
-          _page = detail.page;
-          _total = detail.total;
-          _hasMore = added.isNotEmpty && detail.hasMore;
-        });
-        progress.value = (loaded: _tracks.length, total: _total);
-      }
+      result = await fetchRemainingCollectionTracks(
+        collected: _tracks,
+        currentPage: _page,
+        total: _total!,
+        hasMore: _hasMore,
+        fetchPage: _fetchPage,
+        isActive: isActive,
+        onPage: (detail, tracks, total) {
+          setState(() {
+            _info = detail.info;
+            _tracks = tracks;
+            _page = detail.page;
+            _total = total;
+            _hasMore = detail.hasMore;
+          });
+          progress.value = (loaded: tracks.length, total: total);
+        },
+      );
     } catch (error) {
       fetchError = error;
     } finally {
@@ -247,7 +261,11 @@ class _LxSonglistDetailPageState extends State<LxSonglistDetailPage> {
       snackyy(icon: Broken.info_circle, message: '拉取${_collectionLabel}剩余曲目失败：$fetchError', isError: true);
       return false;
     }
-    return true;
+    if (result == LxCollectionPagingResult.incomplete) {
+      _showIncompleteTracks();
+      return false;
+    }
+    return result == LxCollectionPagingResult.complete;
   }
 
   void _toggleMultiSelect() => setState(() {

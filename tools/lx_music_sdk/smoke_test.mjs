@@ -556,6 +556,39 @@ for (const [source, id, page, limit, total, img, qualities] of [
 }
 console.log('Fixtures passed (album detail on all five sources, including quality mapping and ordered NetEase batches).')
 
+for (const [total, expectedBegins] of [
+  [499, [0]],
+  [500, [0]],
+  [501, [0, 500]],
+  [1001, [0, 500, 1000]],
+]) {
+  const songs = Array.from({ length: total }, (_, i) => ({
+    songInfo: { ...qqTrack, id: i + 1, mid: `qq-track-${i + 1}` },
+  }))
+  const begins = []
+  const album = createRuntime((url, options) => {
+    const { begin, num } = JSON.parse(options.body).albumSongs.param
+    assert.equal(num, 500)
+    begins.push(begin)
+    return { statusCode: 200, body: {
+      code: 0,
+      albumInfo: { code: 0, data: { basicInfo: { albumName: 'QQ album' } } },
+      albumSongs: { code: 0, data: { songList: songs.slice(begin, begin + num), totalNum: total } },
+    } }
+  })
+  const collected = new Set()
+  for (let page = 1; ; page++) {
+    const detail = resultOf(await album.rpc('getAlbumDetail', { source: 'tx', id: 'qq-album', page }))
+    assert.deepEqual([detail.page, detail.limit, detail.total], [page, 500, total])
+    for (const track of detail.list) collected.add(track.songmid)
+    if (detail.page * detail.limit >= detail.total) break
+  }
+  assert.deepEqual(begins, expectedBegins)
+  assert.equal(collected.size, total)
+  assert.deepEqual([...collected], songs.map(item => item.songInfo.mid))
+}
+console.log('Fixtures passed (QQ album pagination and track order for 499, 500, 501 and 1001 tracks).')
+
 const commentNow = Date.UTC(2025, 0, 10, 12)
 const oldTime = '2024-03-04 05:06:07'
 const avatar = '//example.com/avatar'
@@ -719,6 +752,8 @@ for (const [source, musicInfo, newest, hot] of commentCases) {
   if (source === 'tx') assert.equal(qqLookups, 2)
 }
 console.log('Fixtures passed (latest and hot comments on all five sources, including empty lists and pagination).')
+
+if (process.argv.includes('--offline')) process.exit(0)
 
 const live = createRuntime(async (url, { method, headers, body, timeout, binary }, signal) => {
   const response = await fetch(url, {

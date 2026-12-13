@@ -13,9 +13,11 @@ dependencies:
   nampack:
     git:
       url: https://github.com/MSOB7YY/nampack
+      ref: 04335e2cd42d4f55ccea83addb4dd4982523b864
   dart_extensions:
     git:
       url: https://github.com/MSOB7YY/dart_extensions
+      ref: e55de8a79f196af9c89d0e13be5f72d6fdb8ab87
 
 dev_dependencies:
   flutter_test:
