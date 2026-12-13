@@ -1,12 +1,12 @@
-# Eclogae（原 Namida「在线曲库 & 悬浮歌词」）项目交接文档（Stage 0 ~ Stage 9 全部验收合入 `main`）
+# Eclogae（原 Namida「在线曲库 & 悬浮歌词」）项目交接文档（Issue #3 稳定性收口待真机验收）
 
-> **更新时间**：2026-12-11
+> **更新时间**：2026-12-13
 >
-> **当前分支**：`main`（已通过 fast-forward 合并 `feat/stage8-video-audio`，并同步至 `origin/main`，功能分支已清理）
+> **当前分支**：`feat/issue3-hardening`（基于 `main` `a6a4e175` 推进，已同步至 `origin/feat/issue3-hardening`，**待真机安装验收后合入 `main`**）
 >
-> **当前状态**：✅ **Stage 8（yt-dlp 视频链接音频提取）+ Stage 9（五平台专辑详情与候选搜索、歌单默认曲目号、单曲/歌单隔离下载进阶设置、悬浮歌词无变化自动隐藏与纯音乐过滤、恢复播放位置双槽位）+ 真机首测精修（详情页 4 按钮与多选栏合一排、进阶设置「仅更改文件夹名」默认关闭、网易云单曲搜索/空歌单搜索与 QQ 歌单搜索 HTTPS 修复）全部真机验收通过并合入 `main`**（最终构建 Run [48731594400](https://github.com/hikjesen/Eclogae/actions/runs/48731594400)，`dart analyze` 0 报错 + **80/80 单元测试通过**，ARM64 APK `eclogae-arm64-apk` = `68,826,537 bytes`）。
+> **当前状态**：✅ **Issue #3 稳定性与可复现性收口全部编码、审阅与云端 CI 全绿通过**（最终构建 Run [49121857753](https://github.com/hikjesen/Eclogae/actions/runs/49121857753)，`check` `2m32s` + `build_android_arm64` `9m50s`：`node smoke_test.mjs --offline` 5/5 fixture 通过、`dart analyze` 0 报错、纯 Dart 断言测试 `lx_track_matching_test.dart` 通过、**100/100 定向单测通过**、**7/7 `packages_compat` 独立单测通过**，ARM64 APK `eclogae-arm64-apk` = `68,835,570 bytes`）。按用户决策跳过原 P0-2（跨曲无缝播放与交叉淡化）。
 >
-> **下次会话起点**：当前仓库处于干净的 `main` 基线，无遗留待修缺陷；直接按新需求或 **第 7 节** 远期规划切新分支开工即可。
+> **下次会话起点**：真机覆盖安装 Run `49121857753` 产出的 `eclogae-arm64-apk` 验收后，将 `feat/issue3-hardening` fast-forward 合并进 `main` 并关闭或回复 Issue #3；若真机发现任何问题，直接在本分支修复。
 
 ---
 
@@ -33,7 +33,7 @@
 
 1. **主控 Agent 统筹，Codex CLI 负责编码**：Antigravity 负责架构把关、真网/源码核验、Diff 审阅与 CI 验收；编码交由 Codex CLI 串行执行（因额度紧张，**不要一下子开 4-5 个并行子代理**）。
 2. **当前用户指定的 Codex 模型与额度红线**：
-   - 默认使用官方通道 **`gpt-6.2-astra`**，思考强度 **`high`**，**`service_tier="default"`**（严禁开启 `fast`）。
+   - 默认使用官方通道 **`gpt-6.3-astra`**，思考强度 **`max`**，**`service_tier="default"`**（严禁开启 `fast`）。
    - **额度耗尽绝不自动回退**：遇到 `You've hit your usage limit` 时**必须立刻停止、不要回退到 `aihub` 或其他通道/模型**，直接通知用户换号后再继续。
 3. **绝对单向调用（严禁回调）**：只允许 Antigravity 单向调用 Codex，严禁任何反向调用或套娃。
 4. **先核验再行动 & 双向质疑**：不盲信历史代码、上游修复或 Claude/GPT 方案，先对照本地代码和实网测试确认真因。
@@ -44,11 +44,11 @@
 
 ## 3. Codex CLI 已验证调用方式（Windows PowerShell 5.1）
 
-- **已验证二进制**：`C:\Users\HiKJeSen\AppData\Local\Programs\OpenAI\Codex\bin\codex.exe`（`v0.172.0`）。
+- **已验证二进制**：`C:\Users\HiKJeSen\AppData\Local\Programs\OpenAI\Codex\bin\codex.exe`（`v0.177.3`）。
 - **推荐非交互调用模板**（将 UTF-8 Prompt 写入 scratch 文件再用管道喂给末尾 `-`，彻底避免 PowerShell 5.1 引号和中文编码坑）：
   ```powershell
   Set-Location 'd:\namida项目\namida'
-  Get-Content -Raw -Encoding UTF8 '<scratch>\prompt.txt' | & 'C:\Users\HiKJeSen\AppData\Local\Programs\OpenAI\Codex\bin\codex.exe' exec --ephemeral -s workspace-write -m gpt-6.2-astra -c 'model_reasoning_effort="high"' -c 'service_tier="default"' -
+  Get-Content -Raw -Encoding UTF8 '<scratch>\prompt.txt' | & 'C:\Users\HiKJeSen\AppData\Local\Programs\OpenAI\Codex\bin\codex.exe' exec --ephemeral -s workspace-write -m gpt-6.3-astra -c 'model_reasoning_effort="max"' -c 'service_tier="default"' -
   ```
 - **PowerShell 5.1 避坑**：不支持 `&&` / `||`；`gh api ... | py -c` 在管道里会带 UTF-8 BOM，Python 侧需 `.lstrip('\ufeff')`。
 
@@ -63,8 +63,9 @@
 | **Stage 8（视频链接提取音频）** | `main` (`817b50e7`) | [47501631776](https://github.com/hikjesen/Eclogae/actions/runs/47501631776) (`2m31s` + `15m46s`) | `69,906,494 bytes` (`66.67 MB`) | ✅ `junkfood02:youtubedl-android:0.18.1` + QuickJS + FFI FFmpeg 无损重封装与 1:1 封面裁剪、双轨统一队列（42/42 单测通过） |
 | **Stage 9（专辑/进阶下载/悬浮歌词自动隐藏/双槽位）** | `main` (`db8c2bf7`..`c5213282`) | [48720306838](https://github.com/hikjesen/Eclogae/actions/runs/48720306838) (`3m02s` + `15m08s`) | `68,823,323 bytes` (zip) | ✅ 五平台专辑详情与候选搜索、歌单默认曲目号、下载前进阶设置、悬浮歌词无变化自动隐藏与纯音乐过滤、恢复播放位置双槽位（79/79 单测通过） |
 | **Stage 9 真机反馈精修 & SDK 搜索修复** | `main` (`100dc540`..`a8ac9012`) | [48731594400](https://github.com/hikjesen/Eclogae/actions/runs/48731594400) (`2m59s` + `15m02s`) | `68,826,537 bytes` (zip) | ✅ 网易云单曲搜索切回 HTTPS `/api/cloudsearch/pc` + 空歌单搜索判空修复、QQ 歌单搜索迁至现代 HTTPS `signRequest` (`search_type: 3`)、详情页 4 按钮与多选栏单排收口、进阶设置「仅更改文件夹名」默认关闭（普通歌单直下仍保留原专辑标签）；**80/80 单测通过**，真机验收通过并合入 `main` |
+| **Issue #3 稳定性与可复现性收口** | `feat/issue3-hardening` (`aa49b5ba`..`27c665da`) | [49121857753](https://github.com/hikjesen/Eclogae/actions/runs/49121857753) (`2m32s` + `9m50s`) | `68,835,570 bytes` (zip) | ⏳ CI 全绿待真机验收：锁定子模块与全部 46 个 Git 依赖 SHA（含 `packages_compat` 与传递 overrides）、QQ 专辑 > 500 首分页修复 + 停滞保护、写标/入库失败分阶段断点重试、试听跨目录去歧义 + 换源版本词过滤 + 解除模型循环依赖、在线曲库/评论匹配/悬浮歌词白名单备份恢复；**SDK 5/5 离线 + 纯 Dart 断言 + 100/100 定向单测 + 7/7 compat 单测全过** |
 
-- **固定签名与 CI**：[.github/workflows/android-eclogae-build.yml](../.github/workflows/android-eclogae-build.yml) 已拆为快速 `check` job（`dart analyze` + 8 组定向单测，约 3 分钟）和 `build_android_arm64`（`needs: check`，约 15 分钟）。所有 `com.wander.eclogae` Release APK 均可直接覆盖安装保留数据。
+- **固定签名与 CI**：[.github/workflows/android-eclogae-build.yml](../.github/workflows/android-eclogae-build.yml) 已拆为快速 `check` job（Node 22 离线 SDK 测试 + `dart analyze` + 纯 Dart 断言测试 + 11 组 Flutter 定向单测 + 2 组 `packages_compat` 独立单测，约 2.5 分钟）和 `build_android_arm64`（`needs: check`，约 10 分钟）。所有 `com.wander.eclogae` Release APK 均可直接覆盖安装保留数据。
 
 ---
 
@@ -98,13 +99,29 @@
    - `tools/lx_music_sdk/build.mjs`：网易云 EAPI 升级 `https://interface.music.163.com/eapi/batch`；单曲搜索切回 `/api/cloudsearch/pc` 修复无登录 `/api/search/song/list/page` 稳定返回 `code 400` 的 `try max num` 报错；网易云歌单搜索补齐 `body.result?.playlists || []` 判空修复 0 结果崩溃。
    - `tools/lx_music_sdk/txSonglistSearch.js` + `entry.js`：QQ 歌单搜索从老旧明文 `c.y.qq.com/soso/fcgi-bin/client_music_search_songlist` 迁至现代 HTTPS 签名接口 `signRequest` + `DoSearchForQQMusicDesktop`（`search_type: 3`），彻底消除移动端风控 `max retry`。
 
+### 5.3 Issue #3 稳定性与可复现性收口（`feat/issue3-hardening`）
+1. **构建基线完全锁定**（`aa49b5ba`、`054af728`）：
+   - `external/party_relay` 子模块显式锚定至 `f89c858220b9c03fa8f7412f521ec0d885c2cc53`，移除 CI 两处 `git submodule update --remote`（实测 `check` 与 `build_android_arm64` 均检出同一 SHA）。
+   - 根 `pubspec.yaml` 全部 46 个 Git 依赖（含 `dart_lrc` 锚定到上次绿灯构建的 `3d6ce9f1`）及 3 个 `packages_compat/*/pubspec.yaml` 全部锁定 40 位精确 `ref`，并补齐 4 处传递 Git 依赖 `dependency_overrides`（`dart_extensions`、`nampack`、`ffmpeg_kit_extended_flutter`、`super_clipboard`）。
+2. **QQ 音乐专辑 > 500 首分页修复 + 详情页停滞保护 + CI 离线回归**（`122024c5`）：
+   - `tools/lx_music_sdk/txAlbum.js` 接收 `page` 按 `(page - 1) * 500` 计算 `begin` 并回传当前页码，重打包 `assets/lx/music-sdk-bundle.js`；`smoke_test.mjs` 支持 `--offline` 并补齐 499/500/501/1001 离线翻页回归，接入 CI `check` job（`actions/setup-node@v7`）及 `packages_compat/{basic_audio_handler,playlist_manager}` 独立单测。
+   - 新增 `lib/lx_music/lx_collection_paging.dart` + `test/lx_collection_paging_test.dart`：详情页全量拉取遇到页码未推进或重复空页且仍有剩余时判为不完整并中止下载提示用户，同时不误杀含正常去重/过滤曲目的常规尾页。
+3. **下载写标/入库失败区分与按步骤断点重试**（`848d3f9d`）：
+   - `LxDownloadStage` 拆分 `tagging('写入标签')` 与 `indexing('曲库入库')`（均不可取消）；`LxDownloadManager` 激活已有 `_CommittedAudio` + `reuseAudio` 链路，写标返回错误或 `Indexer` 返回 `null` 时抛出明确错误保留已落盘音频、歌词与封面，重试按失败阶段仅补写标或仅补入库（不重新下载、不生成第二份文件）。
+   - `LxDownloadTaskCard` 升级五步进度条，失败时展示 `音频已保存：<相对路径>` 及分阶段按钮文案（`重试写入标签` / `重试曲库入库`）；新增 `test/lx_download_postprocess_test.dart`。
+4. **纯函数解耦 + 试听本地匹配去歧义 + 自动换源版本过滤**（`4182d53c`、`27c665da`）：
+   - 新增零 Flutter 依赖的纯 Dart 模块 `lib/lx_music/lx_track_matching.dart`（文件命名、路径清洗、版本词提取、换源评分、本地文件去歧义），拆出 `lx_download_task.dart` 与 `widgets/lx_preview_actions.dart`，并将 `Track -> LxCommentTarget` 迁至 `lx_comment_page.dart`，彻底消除模型、播放器与下载管理器间的循环依赖；新增纯 Dart 断言单测 `test/lx_track_matching_test.dart`（CI 以 `dart --enable-asserts` 强制守卫零 Flutter 依赖）。
+   - `LxDownloadManager` 保留跨目录同名候选列表并结合 `Indexer.inst.allTracksMappedByPath` 专辑与时长核对，有歧义时回退在线试听；`LxDownloadResolver` 自动换源强制版本词一致并增加同专辑加分。
+5. **白名单设置备份与恢复**（`cf89f4f0`）：
+   - 新增 `lib/lx_music/eclogae_preferences_backup.dart`，在 `BackupController` 导出/合并/覆盖恢复 `SETTINGS` 时以独立顶层条目 `eclogae_preferences_backup.json` 按白名单迁移在线曲库设置、评论手动匹配（含二级曲目字段白名单过滤与 200 条 LRU 合并上限）与悬浮歌词设置，严格排除 `.js` 音源脚本、`manifest.json`、临时文件、Cookie/凭据与设备权限/锁定态（恢复强制 `videoUseCookies: false`、`enabled: false`、`locked: false` 并校验目标机 `downloadDir` 存在性），同步刷新内存已加载单例；新增 `test/eclogae_preferences_backup_test.dart`。
+6. **主动跳过项**：按用户当前听歌习惯跳过 Issue #3 原 P0-2（跨曲无缝播放与双播放器交叉淡化），后续若有需要再单独立项。
+
 ---
 
 ## 6. 关键已核验技术备忘（避免踩坑）
 
-1. **依赖版本锁定（`pubspec.yaml`）**：
-   - `media_kit_video` 锁在 `aeb1a71eba70b673d6edac5f96cdc3c18b19ac0b`（防上游 AGP 9 破坏 AGP 8 构建）。
-   - `just_audio`、`just_audio_platform_interface`、`just_audio_web` 均在 `dependency_overrides` 锁在 `4b4867de93dc01b356681c7c24cfd88a5b1d4005`（因上游 2026-12-06 的 `c060deb1` 移除 `isMainPlayer` 参数导致 `player_controller.dart:1345` 报错，且 `packages_compat/basic_audio_handler` 也依赖 `just_audio`）。
+1. **依赖版本锁定（`pubspec.yaml` & `packages_compat/*/pubspec.yaml`）**：
+   - 全部 46 个 Git 依赖（含 `media_kit_video` `aeb1a71e`、`just_audio` 三件套 `4b4867de`、`dart_lrc` `3d6ce9f1` 等）和 3 个兼容包均已锁死 40 位精确 SHA；若未来新增或升级任意 Git 依赖，凡存在 monorepo 内部或传递互引（`dart_extensions`、`nampack`、`ffmpeg_kit_extended_flutter`、`super_clipboard`、`just_audio*` 等）必须同步更新 `dependency_overrides`，否则 `flutter pub get` 会报 description 冲突。
 2. **Android 悬浮歌词与息屏状态**：`FloatingLyricsSettings.locked` 默认为 `false`（未锁定时自由拖动、锁定时触摸穿透），因此 `idleActive` **绝不能**要求 `s.locked == true`；且 `idleActive` 不含 `_isScreenOn`（息屏/亮屏由 `onScreenOff`/`onScreenOn` 独立控制计时器启停，避免息屏触发 `_syncOverlay` 清空已隐藏状态）。
 3. **纯音乐过滤必须在 `forUiDisplay()` 之前做**：`uiLyricsLines`、`highlightTimestampsMap`、`lineResolver` 三者下标强绑定，直接删 `_lines` 元素会索引错位。
 4. **切勿在子页面嵌套 Flutter `PopScope(canPop: false)`**：`MainPage` 使用旧版 `NamidaPopScope`，返回键拦截统一挂 `NamidaNavigator.popPage()`。
