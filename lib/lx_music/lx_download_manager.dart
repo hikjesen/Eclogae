@@ -89,14 +89,18 @@ class LxDownloadManager {
 
   Future<void> ensureLoaded() => _loading ??= _loadSettings();
 
+  Future<void> reloadSettingsFromStorage() async {
+    if (!_settingsLoaded) return;
+    await _settingsWrites;
+    await _applySettings(await _store.loadSettings());
+  }
+
   Future<void> _loadSettings() async {
     unawaited(_videoCacheCleanup);
     try {
       final loaded = await _store.loadSettings();
       _settingsLoaded = true;
-      settingsNotifier.value = loaded;
-      await refreshExistingFiles();
-      _startWorkers();
+      await _applySettings(loaded);
     } catch (_) {
       _loading = null;
       rethrow;
@@ -132,22 +136,26 @@ class LxDownloadManager {
     try {
       await previous;
       await ensureLoaded();
-      final current = settingsNotifier.value;
-      final next = edit(current);
+      final next = edit(settingsNotifier.value);
       await _store.saveSettings(next);
-      final directoryChanged = next.downloadDir != current.downloadDir;
-      if (directoryChanged) {
-        _existingFilesDirectory = null;
-        _existingFilesScan = null;
-        _existingFilesByDir.clear();
-        _existingFilesAnyDir.clear();
-      }
-      settingsNotifier.value = next;
-      if (directoryChanged) await refreshExistingFiles();
-      _startWorkers();
+      await _applySettings(next);
     } finally {
       done.complete();
     }
+  }
+
+  Future<void> _applySettings(LxDownloadSettings next) async {
+    // Restoring the library's scan folders can also change the default download directory.
+    final directoryChanged = normalizeDirKey(_effectiveDownloadDir(next)) != _existingFilesDirectory;
+    if (directoryChanged) {
+      _existingFilesDirectory = null;
+      _existingFilesScan = null;
+      _existingFilesByDir.clear();
+      _existingFilesAnyDir.clear();
+    }
+    settingsNotifier.value = next;
+    if (directoryChanged) await refreshExistingFiles();
+    _startWorkers();
   }
 
   String resolveEffectiveDownloadDir() => _effectiveDownloadDir(settingsNotifier.value);

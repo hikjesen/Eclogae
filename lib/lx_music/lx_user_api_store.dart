@@ -8,6 +8,8 @@ import 'package:uuid/uuid.dart';
 import 'lx_models.dart';
 
 class LxUserApiStore {
+  LxUserApiStore({Directory? rootDir}) : _rootDir = rootDir;
+
   static const maxSearchHistory = 30;
 
   static final _headerPattern = RegExp(r'^/\*[\s\S]+?\*/');
@@ -15,7 +17,10 @@ class LxUserApiStore {
   static final _idPattern = RegExp(r'^user_api_[a-f0-9-]+$');
   static const _fieldLengths = {'name': 24, 'description': 36, 'author': 56, 'homepage': 1024, 'version': 36};
 
-  late final Future<Directory> _root = getApplicationSupportDirectory().then((dir) => Directory(p.join(dir.path, 'lx_music')));
+  final Directory? _rootDir;
+  late final Future<Directory> _root = _rootDir == null
+      ? getApplicationSupportDirectory().then((dir) => Directory(p.join(dir.path, 'lx_music')))
+      : Future.value(_rootDir);
 
   Future<({List<LxUserApiMeta> scripts, String? activeId})> loadAll() async {
     final manifest = File(p.join((await _root).path, 'manifest.json'));

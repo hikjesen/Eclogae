@@ -32,6 +32,7 @@ import 'package:eclogae/core/constants.dart';
 import 'package:eclogae/core/extensions.dart';
 import 'package:eclogae/core/translations/language.dart';
 import 'package:eclogae/core/utils.dart';
+import 'package:eclogae/lx_music/eclogae_preferences_backup.dart';
 import 'package:eclogae/main.dart';
 import 'package:eclogae/ui/widgets/artwork.dart';
 import 'package:eclogae/youtube/controller/youtube_controller.dart';
@@ -246,12 +247,14 @@ class BackupController {
         await _zipManager.createZip(sourceDir: sourceDir, files: youtubeFilesOnly, zipFile: tempAllYoutube);
       }
 
+      final stagedPreferences = backupItemsPaths.contains(AppPaths.SETTINGS) ? await EclogaePreferencesBackup.stageBackupFile(stagingDirPath) : null;
       final storageOrigin = await NamidaStorage.inst.writeBackupStorageOrigin(stagingDirPath);
       final allFiles = [
         ?tempAllLocal,
         ?tempAllYoutube,
         ...compressedDirectories,
         ?stagedSyncSettings,
+        ?stagedPreferences,
         ?storageOrigin,
       ];
       await _zipManager.createZip(sourceDir: stagingDir, files: allFiles, zipFile: partialBackupFile);
@@ -267,13 +270,13 @@ class BackupController {
     } catch (e) {
       printy(e, isError: true);
       snackyy(title: lang.error, message: e.toString());
+    } finally {
+      await Future.wait([
+        if (!succeeded && await partialBackupFile.exists()) partialBackupFile.delete(),
+        stagingDir.delete(recursive: true),
+      ]).whenComplete(() => isCreatingBackup.value = false);
     }
 
-    // Cleaning up
-    if (!succeeded) partialBackupFile.tryDeleting();
-    await stagingDir.delete(recursive: true).ignoreError();
-
-    isCreatingBackup.value = false;
     if (!succeeded) return null;
     NamidaChannel.inst.scanMediaFilesTry([backupFilePath]);
     return backupFile;
@@ -445,6 +448,7 @@ class BackupController {
       await extractBackupInnerZips();
       await NamidaStorage.inst.prepareRestoredUserData(AppDirs.USER_DATA).ignoreError();
       await _keepSyncIdentity();
+      await EclogaePreferencesBackup.restoreFromExtractedDir(AppDirs.USER_DATA, overwrite: true, reloadMemory: false);
     });
   }
 
@@ -552,7 +556,8 @@ class BackupController {
   }
 
   Future<void> _reloadAllFromStorage() async {
-    settings.prepareAllSettings();
+    await settings.prepareAllSettings();
+    await EclogaePreferencesBackup.reloadFromStorage();
 
     Indexer.inst.prepareTracksFile();
 

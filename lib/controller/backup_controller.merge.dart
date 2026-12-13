@@ -68,7 +68,10 @@ class _BackupMerger {
     };
   }
 
-  Future<void> _mergeSettings() => settings.applyBackupFiles(pathOf);
+  Future<void> _mergeSettings() async {
+    await settings.applyBackupFiles(pathOf);
+    await EclogaePreferencesBackup.restoreFromExtractedDir(_rootPath);
+  }
 
   Future<void> _resolveTracksPaths() async {
     final dbInfo = _dbInfoOf(AppPaths.TRACKS_DB_INFO);

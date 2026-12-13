@@ -35,9 +35,9 @@ class LxCommentCachedFeed {
 }
 
 class LxCommentMatchStore {
-  LxCommentMatchStore._();
+  LxCommentMatchStore({Directory? rootDir}) : _rootDir = rootDir;
 
-  static final inst = LxCommentMatchStore._();
+  static final inst = LxCommentMatchStore();
   static const _maxManualMatches = 200;
   static const _maxCandidates = 40;
   static const _maxReadingEntries = 200;
@@ -50,23 +50,34 @@ class LxCommentMatchStore {
   var _scrollStates = <String, LxCommentScrollState>{};
   var _lastTabs = <String, int>{};
   var _lastLocalPlatform = LxPlatform.wy;
+  final Directory? _rootDir;
   late File _file;
   Future<void>? _loading;
   Future<void> _writes = Future<void>.value();
 
   Future<void> ensureLoaded() => _loading ??= _load();
 
+  Future<void> reloadFromStorage() async {
+    if (_loading == null) return;
+    await _write(() => _loading = _load());
+  }
+
+  static Map<String, Map<String, dynamic>> collectManualMatches(Iterable<MapEntry<String, dynamic>> entries) {
+    final matches = <String, Map<String, dynamic>>{};
+    for (final entry in entries) {
+      _remember(matches, entry.key, entry.value as Map<String, dynamic>, _maxManualMatches);
+    }
+    return matches;
+  }
+
   Future<void> _load() async {
     try {
-      final dir = await getApplicationSupportDirectory();
-      _file = File(p.join(dir.path, 'lx_music', 'comment_matches.json'));
+      final dir = _rootDir ?? Directory(p.join((await getApplicationSupportDirectory()).path, 'lx_music'));
+      _file = File(p.join(dir.path, 'comment_matches.json'));
       if (!await _file.exists()) return;
       final json = jsonDecode(await _file.readAsString()) as Map<String, dynamic>;
       final platform = LxPlatform.values.byName(json['lastLocalPlatform'] as String);
-      final matches = <String, Map<String, dynamic>>{};
-      for (final entry in (json['manualMatches'] as Map<String, dynamic>).entries) {
-        _remember(matches, entry.key, entry.value as Map<String, dynamic>, _maxManualMatches);
-      }
+      final matches = collectManualMatches((json['manualMatches'] as Map<String, dynamic>).entries);
       final scrollStates = <String, LxCommentScrollState>{};
       for (final entry in (json['scrollStates'] as Map<String, dynamic>? ?? const <String, dynamic>{}).entries) {
         final state = entry.value as Map<String, dynamic>;

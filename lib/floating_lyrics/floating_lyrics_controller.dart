@@ -126,6 +126,13 @@ class FloatingLyricsController {
     await _refreshOverlay();
   }
 
+  Future<void> reloadSettingsFromStorage() async {
+    if (!_initialized) return;
+    _enableRequest++;
+    _pendingEnableAfterPermission = false;
+    await updateSettings(await _store.load(), applyPosition: true, persist: false);
+  }
+
   Future<bool> setEnabled(bool enabled, {bool promptPermission = true}) async {
     if (!isSupported) return false;
     await init();

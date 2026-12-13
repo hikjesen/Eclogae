@@ -46,7 +46,7 @@ jobs:
       - name: Run targeted unit tests
         run: |
           dart --enable-asserts test/lx_track_matching_test.dart
-          flutter test test/pull_gesture_test.dart test/lx_download_queue_test.dart test/lx_download_postprocess_test.dart test/download_meta_resolver_test.dart test/video_pipeline_test.dart test/lx_search_dropdown_test.dart test/resume_position_policy_test.dart test/floating_lyrics_idle_and_filter_test.dart test/album_candidates_test.dart test/lx_collection_paging_test.dart
+          flutter test test/pull_gesture_test.dart test/lx_download_queue_test.dart test/lx_download_postprocess_test.dart test/download_meta_resolver_test.dart test/video_pipeline_test.dart test/lx_search_dropdown_test.dart test/resume_position_policy_test.dart test/floating_lyrics_idle_and_filter_test.dart test/album_candidates_test.dart test/lx_collection_paging_test.dart test/eclogae_preferences_backup_test.dart
 
       - name: Run compat package unit tests
         run: |

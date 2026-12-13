@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:archive/archive_io.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 
@@ -246,6 +247,11 @@ void main() {
   });
 
   test('a backup of the sync settings leaves out the sync id and pair secrets, the live file keeps them and restores into itself', () async {
+    const channel = MethodChannel('plugins.flutter.io/path_provider');
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async => work.path);
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
     final liveSyncSettings = {
       '_v': 2,
       'id': 'this-device',

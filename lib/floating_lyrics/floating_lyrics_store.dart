@@ -9,9 +9,14 @@ import 'package:uuid/uuid.dart';
 import 'floating_lyrics_models.dart';
 
 class FloatingLyricsStore {
+  FloatingLyricsStore({Directory? rootDir}) : _rootDir = rootDir;
+
   static const _fileName = 'settings.json';
 
-  late final _root = getApplicationSupportDirectory().then((dir) => Directory(p.join(dir.path, 'floating_lyrics')));
+  final Directory? _rootDir;
+  late final Future<Directory> _root = _rootDir == null
+      ? getApplicationSupportDirectory().then((dir) => Directory(p.join(dir.path, 'floating_lyrics')))
+      : Future.value(_rootDir);
   Future<void> _writeTail = Future<void>.value();
 
   Future<FloatingLyricsSettings> load() async {
