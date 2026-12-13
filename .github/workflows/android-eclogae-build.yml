@@ -20,7 +20,7 @@ jobs:
           persist-credentials: false
 
       - name: Initialize required submodules
-        run: git submodule update --init --remote --depth 1 external/party_relay
+        run: git submodule update --init --depth 1 external/party_relay
 
       - uses: subosito/flutter-action@v2
         with:
@@ -51,7 +51,7 @@ jobs:
           persist-credentials: false
 
       - name: Initialize required submodules
-        run: git submodule update --init --remote --depth 1 external/party_relay
+        run: git submodule update --init --depth 1 external/party_relay
 
       - name: Free disk space
         continue-on-error: true
