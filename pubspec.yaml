@@ -56,6 +56,24 @@ dependency_overrides:
       url: https://github.com/MSOB7YY/just_audio
       path: just_audio_web/
       ref: 4b4867de93dc01b356681c7c24cfd88a5b1d4005
+  dart_extensions:
+    git:
+      url: https://github.com/MSOB7YY/dart_extensions
+      ref: e55de8a79f196af9c89d0e13be5f72d6fdb8ab87
+  nampack:
+    git:
+      url: https://github.com/MSOB7YY/nampack
+      ref: 04335e2cd42d4f55ccea83addb4dd4982523b864
+  ffmpeg_kit_extended_flutter:
+    git:
+      url: https://github.com/MSOB7YY/ffmpeg-kit-extended
+      path: flutter
+      ref: 4c2eab3f9f3cb7b28c7ad97b0b2fa4bf8577ca04 # namida
+  super_clipboard:
+    git:
+      url: https://github.com/MSOB7YY/super_native_extensions
+      path: super_clipboard
+      ref: 6208622fdcea87767d8d332320c7223413c76402
 
 dependencies:
   flutter:
