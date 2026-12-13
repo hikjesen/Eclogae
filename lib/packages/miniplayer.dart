@@ -43,6 +43,7 @@ import 'package:eclogae/core/themes.dart';
 import 'package:eclogae/core/translations/language.dart';
 import 'package:eclogae/core/utils.dart';
 import 'package:eclogae/lx_music/lx_preview_player.dart';
+import 'package:eclogae/lx_music/widgets/lx_preview_actions.dart';
 import 'package:eclogae/packages/lyrics_lrc_parsed_view.dart';
 import 'package:eclogae/packages/miniplayer_base.dart';
 import 'package:eclogae/ui/dialogs/add_to_playlist_dialog.dart';

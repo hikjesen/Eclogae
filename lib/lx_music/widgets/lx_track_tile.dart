@@ -5,6 +5,7 @@ import 'package:eclogae/core/icon_fonts/broken_icons.dart';
 import 'package:eclogae/core/ntheme.dart';
 import 'package:eclogae/ui/widgets/custom_widgets.dart';
 
+import '../lx_download_task.dart';
 import '../lx_models.dart';
 import 'lx_cover_thumb.dart';
 

@@ -13,7 +13,7 @@ import 'package:eclogae/ui/widgets/custom_widgets.dart';
 
 import '../download_meta_resolver.dart';
 import '../lx_download_manager.dart';
-import '../lx_models.dart';
+import '../lx_download_task.dart';
 import '../lx_settings_page.dart';
 import '../widgets/lx_cover_thumb.dart';
 import '../widgets/lx_download_advanced_editor.dart';

@@ -9,6 +9,7 @@ import 'package:uuid/uuid.dart';
 
 import 'lx_bridge_service.dart';
 import 'lx_models.dart';
+import 'lx_track_matching.dart';
 
 class LxCommentScrollState {
   const LxCommentScrollState({required this.page, required this.offset});
@@ -42,7 +43,6 @@ class LxCommentMatchStore {
   static const _maxReadingEntries = 200;
   static const _maxCachedFeeds = 12;
   static final _artistSeparators = RegExp(r'[\s,，、/&＆;+；|·]+');
-  static final _versions = RegExp(r'\b(?:remix|dj|live|cover)\b');
 
   final _candidates = <String, List<LxTrack>>{};
   final _feedCache = <String, LxCommentCachedFeed>{};
@@ -180,7 +180,7 @@ class LxCommentMatchStore {
   static LxTrack? _bestMatch(LxCommentTarget target, List<LxTrack> tracks) {
     final title = target.title.trim().toLowerCase();
     final artists = target.artist.toLowerCase().split(_artistSeparators).where((token) => token.isNotEmpty).toSet();
-    final versions = _versions.allMatches(title).map((match) => match[0]).toSet();
+    final versions = trackVersionTags(title);
     LxTrack? best;
     var bestScore = double.negativeInfinity;
     for (final track in tracks) {
@@ -199,7 +199,7 @@ class LxCommentMatchStore {
       }
       final duration = track.durationMs;
       if (target.durationMs > 0 && duration > 0) score += (1.0 - (duration - target.durationMs).abs() / 10000).clamp(0.0, 1.0);
-      if (_versions.allMatches(name).any((match) => !versions.contains(match[0]))) score -= 0.5;
+      if (!versions.containsAll(trackVersionTags(name))) score -= 0.5;
       if (score > bestScore) {
         best = track;
         bestScore = score;

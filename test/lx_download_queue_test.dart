@@ -2,8 +2,13 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:path/path.dart' as p;
+
+import 'package:eclogae/controller/indexer_controller.dart';
+import 'package:eclogae/core/constants.dart';
 import 'package:eclogae/lx_music/download_meta_resolver.dart';
 import 'package:eclogae/lx_music/lx_download_manager.dart';
+import 'package:eclogae/lx_music/lx_download_task.dart';
 import 'package:eclogae/lx_music/lx_models.dart';
 import 'package:eclogae/lx_music/video/video_contracts.dart';
 import 'package:eclogae/lx_music/widgets/lx_download_actions.dart';
@@ -96,6 +101,69 @@ void main() {
     expect(task.copyWith(stage: LxDownloadStage.downloading).payload.meta, same(meta));
     manager.tasksNotifier.value = [task];
     expect(manager.classifyMusicPayloads([original, edited]).inQueue, [original, edited]);
+  });
+
+  test('preview rechecks indexed namesakes after a rename or deletion without rescanning', () async {
+    final root = await Directory.systemTemp.createTemp('lx-preview-');
+    final manager = LxDownloadManager.inst;
+    final previous = manager.settingsNotifier.value;
+    final library = Indexer.inst.allTracksMappedByPath;
+    final a = File(p.join(root.path, 'A', 'Artist - Song.flac'));
+    final b = File(p.join(root.path, 'B', 'Artist - Song.flac'));
+    addTearDown(() async {
+      library.remove(a.path);
+      library.remove(b.path);
+      manager.settingsNotifier.value = previous;
+      await root.delete(recursive: true);
+    });
+    manager.settingsNotifier.value = previous.copyWith(downloadDir: root.path);
+    await a.create(recursive: true);
+    await b.create(recursive: true);
+    await manager.refreshExistingFiles();
+
+    void check(String album, String? expected) {
+      final track = LxTrack.fromMusicInfo(LxPlatform.kw, {'id': album, 'name': 'Song', 'singer': 'Artist', 'albumName': album, 'interval': '03:00'});
+      expect(manager.cachedExistingAudioPathAnywhere(track), expected);
+      expect(manager.findExistingAudioPathAnywhere(track), expected);
+    }
+
+    check('A', null);
+    library[a.path] = kDummyExtendedTrack.copyWith(path: a.path, originalAlbum: 'A', durationMS: 180000, generatePathHash: false);
+    library[b.path] = kDummyExtendedTrack.copyWith(path: b.path, originalAlbum: 'B', durationMS: 188001, generatePathHash: false);
+    check('A', a.path);
+    check('B', null);
+    library[b.path] = library[b.path]!.copyWith(durationMS: 180000, generatePathHash: false);
+    check('B', b.path);
+    check('C', null);
+
+    await a.rename(p.join(root.path, 'A', 'renamed.flac'));
+    check('A', null);
+    check('B', b.path);
+    await b.delete();
+    check('B', null);
+  });
+
+  test('root probes include new files without bypassing ambiguity or counting a cached path twice', () async {
+    final root = await Directory.systemTemp.createTemp('lx-preview-root-');
+    final manager = LxDownloadManager.inst;
+    final previous = manager.settingsNotifier.value;
+    addTearDown(() async {
+      manager.settingsNotifier.value = previous;
+      await root.delete(recursive: true);
+    });
+    manager.settingsNotifier.value = previous.copyWith(downloadDir: root.path);
+    final track = _track('Song');
+    await manager.refreshExistingFiles();
+    final first = await File(p.join(root.path, 'Song.flac')).create();
+    expect(manager.cachedExistingAudioPathAnywhere(track), isNull);
+    expect(manager.findExistingAudioPathAnywhere(track), first.path);
+    await manager.refreshExistingFiles();
+    expect(manager.findExistingAudioPathAnywhere(track), first.path);
+    await File(p.join(root.path, 'Song.mp3')).create();
+    expect(manager.findExistingAudioPathAnywhere(track), isNull);
+    await manager.refreshExistingFiles();
+    expect(manager.cachedExistingAudioPathAnywhere(track), isNull);
+    expect(manager.findExistingAudioPathAnywhere(track), isNull);
   });
 
   test('video settings default off and round-trip independently', () {

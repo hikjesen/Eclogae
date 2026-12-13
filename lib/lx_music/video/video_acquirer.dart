@@ -59,15 +59,15 @@ class DefaultVideoAcquirer implements VideoAcquirer {
 
   @override
   Future<StagedAudio> acquire({
-    required LxDownloadTask task,
+    required String taskId,
     required VideoAudioPayload payload,
     required bool useCookies,
     required VideoProgressReporter report,
     required bool Function() isCanceled,
   }) async {
     if (!VideoBridge.isSupported) throw const VideoBridgeException('UNSUPPORTED', '视频下载仅支持 Android');
-    if (!RegExp(r'^[A-Za-z0-9_][A-Za-z0-9_.-]*$').hasMatch(task.id)) throw ArgumentError.value(task.id, 'taskId');
-    final dir = Directory(p.join((await _root()).path, task.id));
+    if (!RegExp(r'^[A-Za-z0-9_][A-Za-z0-9_.-]*$').hasMatch(taskId)) throw ArgumentError.value(taskId, 'taskId');
+    final dir = Directory(p.join((await _root()).path, taskId));
     await dir.create(recursive: true);
     Future<void> cleanup() async {
       await dir.delete(recursive: true);
@@ -81,7 +81,7 @@ class DefaultVideoAcquirer implements VideoAcquirer {
       final bridge = VideoBridge.inst;
       var total = payload.estimatedBytes;
       report(LxDownloadStage.downloading, totalBytes: total);
-      final subscription = bridge.progressEvents.where((event) => event.taskId == task.id).listen((event) {
+      final subscription = bridge.progressEvents.where((event) => event.taskId == taskId).listen((event) {
         if (isCanceled()) return;
         total = parseYtdlpTotalBytes(event.line) ?? total;
         final size = total;
@@ -94,7 +94,7 @@ class DefaultVideoAcquirer implements VideoAcquirer {
       }, onError: (Object error) => _warn('读取下载进度失败：$error'));
       final ({String path, String? infoJsonPath}) result;
       try {
-        result = await bridge.download(taskId: task.id, url: payload.sourceUrl, format: payload.formatSelector, workDir: dir.path, useCookies: useCookies);
+        result = await bridge.download(taskId: taskId, url: payload.sourceUrl, format: payload.formatSelector, workDir: dir.path, useCookies: useCookies);
       } finally {
         await subscription.cancel();
       }

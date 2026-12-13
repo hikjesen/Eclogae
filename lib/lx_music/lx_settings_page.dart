@@ -19,6 +19,7 @@ import 'package:eclogae/ui/widgets/settings_card.dart';
 
 import 'lx_bridge_service.dart';
 import 'lx_download_manager.dart';
+import 'lx_download_task.dart';
 import 'lx_models.dart';
 import 'lx_music_page.dart';
 import 'lx_preview_player.dart';

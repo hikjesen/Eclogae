@@ -8,6 +8,7 @@ import 'package:path/path.dart' as p;
 import 'package:eclogae/class/faudiomodel.dart';
 import 'package:eclogae/class/track.dart';
 import 'package:eclogae/lx_music/lx_download_manager.dart';
+import 'package:eclogae/lx_music/lx_download_task.dart';
 import 'package:eclogae/lx_music/lx_models.dart';
 import 'package:eclogae/lx_music/video/video_contracts.dart';
 import 'package:eclogae/lx_music/widgets/lx_download_task_card.dart';

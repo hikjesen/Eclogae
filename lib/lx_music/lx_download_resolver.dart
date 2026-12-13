@@ -1,5 +1,6 @@
 import 'lx_bridge_service.dart';
 import 'lx_models.dart';
+import 'lx_track_matching.dart';
 
 class LxResolvedDownload {
   LxResolvedDownload({required this.url, required this.quality, required this.track, required this.detail, required List<String> attempts})
@@ -15,8 +16,6 @@ class LxResolvedDownload {
 abstract final class LxDownloadResolver {
   static const qualityLadder = LxDownloadSettings.qualityOptions;
   static const _sourcePriority = [LxPlatform.kw, LxPlatform.tx, LxPlatform.wy, LxPlatform.kg, LxPlatform.mg];
-  static final _singerSeparators = RegExp(r'[\s,，、/&＆;+；|·]+');
-  static final _intervalPattern = RegExp(r'^(\d{1,4}):([0-5]\d)$');
 
   static Future<LxResolvedDownload> resolve({
     required LxTrack track,
@@ -94,34 +93,9 @@ abstract final class LxDownloadResolver {
       return null;
     }
 
-    final title = track.name.trim().toLowerCase();
-    final singer = track.singer.trim().toLowerCase();
-    final singers = singer.split(_singerSeparators).where((token) => token.isNotEmpty).toSet();
-    final duration = _seconds(track.interval);
-    LxTrack? best;
-    var bestScore = -1;
-    for (final candidate in result.tracks) {
-      final candidateTitle = candidate.name.trim().toLowerCase();
-      if (title.isEmpty || candidateTitle.isEmpty || (!title.contains(candidateTitle) && !candidateTitle.contains(title))) continue;
-      final candidateSinger = candidate.singer.trim().toLowerCase();
-      if (!candidateSinger.split(_singerSeparators).any(singers.contains)) continue;
-      final candidateDuration = _seconds(candidate.interval);
-      final difference = duration != null && candidateDuration != null ? (duration - candidateDuration).abs() : null;
-      if (difference != null && difference > 8) continue;
-
-      final score = (candidateTitle == title ? 20 : 0) + (candidateSinger == singer ? 10 : 0) + (difference == null ? 0 : 9 - difference);
-      if (score > bestScore) {
-        best = candidate;
-        bestScore = score;
-      }
-    }
+    final best = selectBestSwitchCandidate(track, result.tracks);
     if (best == null) attempts.add('${source.label}/搜索: 未找到匹配歌曲');
     return best;
-  }
-
-  static int? _seconds(String interval) {
-    final match = _intervalPattern.firstMatch(interval.trim());
-    return match == null ? null : int.parse(match[1]!) * 60 + int.parse(match[2]!);
   }
 
   static String _reason(Object error) => error.toString().replaceFirst('Exception: ', '');

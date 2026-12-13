@@ -1,4 +1,7 @@
 import 'lx_models.dart';
+import 'lx_track_matching.dart' show normalizeAlbumMatchText;
+
+export 'lx_track_matching.dart' show normalizeAlbumMatchText;
 
 class AlbumQuery {
   const AlbumQuery({required this.title, required this.artist, this.albumName, this.source, this.albumId});
@@ -46,10 +49,6 @@ bool isValidAlbumId(Object? raw) {
   final id = raw?.toString().trim() ?? '';
   return id.isNotEmpty && id != '0' && id != 'null' && id != 'undefined';
 }
-
-final _albumPunctuation = RegExp(r'''[\s\-_—·.,，。!?！？:：()（）\[\]【】'"《》<>]+''');
-
-String normalizeAlbumMatchText(String text) => text.toLowerCase().replaceAll(_albumPunctuation, '');
 
 bool isPlaceholderAlbumName(String? raw) =>
     raw == null || raw.trim().isEmpty || const {'unknown', 'unknownalbum', '未知', '未知专辑', '默认专辑', '无', '空'}.contains(normalizeAlbumMatchText(raw));

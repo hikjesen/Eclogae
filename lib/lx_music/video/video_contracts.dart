@@ -1,8 +1,8 @@
 import 'dart:io';
 
 import '../download_meta_resolver.dart';
-import '../lx_download_manager.dart';
 import '../lx_models.dart';
+import '../lx_track_matching.dart';
 import 'video_naming.dart';
 
 sealed class LxDownloadPayload {
@@ -41,7 +41,7 @@ final class LxMusicPayload extends LxDownloadPayload {
   @override
   String get badgeLabel => requestedQuality;
   @override
-  String get targetStem => LxDownloadManager.baseFilenameForMeta(artist: meta.artist, title: meta.title);
+  String get targetStem => baseFilenameForMeta(artist: meta.artist, title: meta.title);
 }
 
 final class VideoAudioPayload extends LxDownloadPayload {
@@ -149,7 +149,7 @@ typedef VideoProgressReporter = void Function(LxDownloadStage stage, {int? recei
 
 abstract interface class VideoAcquirer {
   Future<StagedAudio> acquire({
-    required LxDownloadTask task,
+    required String taskId,
     required VideoAudioPayload payload,
     required bool useCookies,
     required VideoProgressReporter report,

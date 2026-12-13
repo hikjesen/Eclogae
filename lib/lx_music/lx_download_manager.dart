@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -22,7 +21,9 @@ import 'download_meta_resolver.dart';
 import 'lx_audio_sniffer.dart';
 import 'lx_bridge_service.dart';
 import 'lx_download_resolver.dart';
+import 'lx_download_task.dart';
 import 'lx_models.dart';
+import 'lx_track_matching.dart' as matching;
 import 'lx_user_api_store.dart';
 import 'video/video_acquirer.dart';
 import 'video/video_contracts.dart';
@@ -52,8 +53,6 @@ class LxDownloadManager {
 
   static final inst = LxDownloadManager._();
   static const _downloadUa = 'Mozilla/5.0 (Linux; Android 10; Pixel 3) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/79.0.3945.79 Mobile Safari/537.36';
-  static final _invalidFilenameChars = RegExp(r'[\\/:*?"<>|\x00-\x1f]');
-  static final _filenameEdges = RegExp(r'^[. ]+|[. ]+$');
   static final _lrcTimestamp = RegExp(r'\[(\d{1,4}):([0-5]\d)(?:[.:](\d{1,3}))?\]');
 
   final tasksNotifier = ValueNotifier<List<LxDownloadTask>>(const []);
@@ -70,7 +69,7 @@ class LxDownloadManager {
   final _committedAudio = <String, _CommittedAudio>{};
   final _running = <String, _RunningTask>{};
   final _existingFilesByDir = <String, Map<String, String>>{};
-  final _existingFilesAnyDir = <String, String>{};
+  final _existingFilesAnyDir = <String, List<String>>{};
   final _uncommittedAudioPaths = <String>{};
   late Future<Directory> _tempDir = getApplicationSupportDirectory().then((dir) => Directory(p.join(dir.path, 'lx_music', 'tmp')));
   late var _acquire = (LxDownloadTask task, LxDownloadSettings options) => switch (task.payload) {
@@ -86,7 +85,7 @@ class LxDownloadManager {
   bool _settingsLoaded = false;
   Future<void> _settingsWrites = Future.value();
   String? _existingFilesDirectory;
-  ({Map<String, Map<String, String>> byDir, Map<String, String> anyDir})? _existingFilesScan;
+  ({Map<String, Map<String, String>> byDir, Map<String, List<String>> anyDir})? _existingFilesScan;
 
   Future<void> ensureLoaded() => _loading ??= _loadSettings();
 
@@ -184,7 +183,7 @@ class LxDownloadManager {
       _existingFilesByDir.clear();
       _existingFilesAnyDir.clear();
     }
-    final scan = _existingFilesScan = (byDir: <String, Map<String, String>>{}, anyDir: <String, String>{});
+    final scan = _existingFilesScan = (byDir: <String, Map<String, String>>{}, anyDir: <String, List<String>>{});
     try {
       await for (final entry in Directory(directory).list(recursive: true, followLinks: false)) {
         if (entry is! File || _uncommittedAudioPaths.contains(entry.path)) continue;
@@ -207,10 +206,11 @@ class LxDownloadManager {
     existingFilesVersion.value++;
   }
 
-  static void _indexAudioPath(String path, Map<String, Map<String, String>> byDir, Map<String, String> anyDir) {
+  static void _indexAudioPath(String path, Map<String, Map<String, String>> byDir, Map<String, List<String>> anyDir) {
     final name = p.basenameWithoutExtension(path).toLowerCase();
     (byDir[normalizeDirKey(p.dirname(path))] ??= {})[name] = path;
-    anyDir.putIfAbsent(name, () => path);
+    final paths = anyDir[name] ??= [];
+    if (!paths.contains(path)) paths.add(path);
   }
 
   String? cachedExistingAudioPath(LxTrack track, {String? subfolderName}) =>
@@ -225,24 +225,39 @@ class LxDownloadManager {
 
   String? _findStemInDir(String stem, String? subfolderName) {
     final directory = resolveTargetDir(subfolderName: subfolderName);
-    return _findAudioPath(stem, _existingFilesByDir[normalizeDirKey(directory)]?[stem.toLowerCase()], directory: directory);
+    final cached = _existingFilesByDir[normalizeDirKey(directory)]?[stem.toLowerCase()];
+    if (cached != null && _isAvailableAudio(cached)) return cached;
+    return _audioPaths(directory, stem).where(_isAvailableAudio).firstOrNull;
   }
 
-  String? cachedExistingAudioPathAnywhere(LxTrack track) => _existingFilesAnyDir[baseFilenameFor(track).toLowerCase()];
+  bool _isAvailableAudio(String path) => !_uncommittedAudioPaths.contains(path) && File(path).existsSync();
 
-  String? findExistingAudioPathAnywhere(LxTrack track) {
+  static Iterable<String> _audioPaths(String directory, String base) {
+    final stem = p.join(directory, base);
+    return LxAudioSniffer.audioExtensions.map((extension) => '$stem.$extension');
+  }
+
+  String? cachedExistingAudioPathAnywhere(LxTrack track) => _existingAudioPathAnywhere(track, probeRoot: false);
+
+  String? findExistingAudioPathAnywhere(LxTrack track) => _existingAudioPathAnywhere(track, probeRoot: true);
+
+  String? _existingAudioPathAnywhere(LxTrack track, {required bool probeRoot}) {
     final base = baseFilenameFor(track);
-    return _findAudioPath(base, _existingFilesAnyDir[base.toLowerCase()]);
-  }
-
-  String? _findAudioPath(String base, String? cached, {String? directory}) {
-    if (cached != null && !_uncommittedAudioPaths.contains(cached) && File(cached).existsSync()) return cached;
-    final stem = p.join(directory ?? p.normalize(p.absolute(resolveEffectiveDownloadDir())), base);
-    for (final extension in LxAudioSniffer.audioExtensions) {
-      final path = '$stem.$extension';
-      if (!_uncommittedAudioPaths.contains(path) && File(path).existsSync()) return path;
-    }
-    return null;
+    final cached = _existingFilesAnyDir[base.toLowerCase()] ?? const <String>[];
+    final candidates = [
+      ...cached,
+      if (probeRoot)
+        for (final path in _audioPaths(resolveTargetDir(), base))
+          if (!cached.any((known) => p.equals(known, path))) path,
+    ];
+    return matching.selectUnambiguousLocalAudio(
+      track: track,
+      candidatePaths: candidates.where(_isAvailableAudio),
+      lookupMeta: (path) {
+        final trExt = Indexer.inst.allTracksMappedByPath[path];
+        return trExt == null ? null : (album: trExt.originalAlbum, durationMs: trExt.durationMS);
+      },
+    );
   }
 
   String? cachedExistingVideoPath(VideoAudioPayload item, {String? subfolderName}) =>
@@ -484,7 +499,7 @@ class LxDownloadManager {
     await _videoCacheCleanup;
     _checkCanceled(task.id);
     return _videoAcquirer.acquire(
-      task: task, payload: payload, useCookies: options.videoUseCookies,
+      taskId: task.id, payload: payload, useCookies: options.videoUseCookies,
       isCanceled: () => _running[task.id]!.cancelRequested,
       report: (stage, {receivedBytes, totalBytes, bytesPerSecond, resolveDetail}) {
         _replace(_find(task.id)!.copyWith(
@@ -608,29 +623,11 @@ class LxDownloadManager {
     if (_running[id]!.cancelRequested) throw const DownloadCanceledException();
   }
 
-  static String baseFilenameFor(LxTrack track) => baseFilenameForMeta(artist: track.singer, title: track.name);
+  static String baseFilenameFor(LxTrack track) => matching.baseFilenameForTrack(track);
 
-  static String baseFilenameForMeta({required String artist, required String title}) {
-    final label = artist.isEmpty ? title : '$artist - $title';
-    final name = _sanitizePathSegment(label);
-    return name.isEmpty ? '在线曲库' : name;
-  }
+  static String baseFilenameForMeta({required String artist, required String title}) => matching.baseFilenameForMeta(artist: artist, title: title);
 
-  static String? sanitizeSubfolderName(String? raw) {
-    if (raw == null) return null;
-    final name = _sanitizePathSegment(raw);
-    return name.isEmpty ? null : name;
-  }
-
-  static String _sanitizePathSegment(String raw) {
-    final clean = raw.replaceAll(_invalidFilenameChars, '_').replaceAll(_filenameEdges, '');
-    var nameBytes = 0;
-    final prefix = clean.runes.take(120).takeWhile((rune) {
-      nameBytes += utf8.encode(String.fromCharCode(rune)).length;
-      return nameBytes <= 235;
-    });
-    return String.fromCharCodes(prefix).replaceAll(_filenameEdges, '');
-  }
+  static String? sanitizeSubfolderName(String? raw) => matching.sanitizeSubfolderName(raw);
 
   static File _allocateFile(Directory dir, String base, String extension, {required bool exportLrc}) {
     for (var n = 1; ; n++) {

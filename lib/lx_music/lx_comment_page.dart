@@ -18,6 +18,7 @@ import 'package:eclogae/ui/widgets/custom_widgets.dart';
 import 'lx_bridge_service.dart';
 import 'lx_comment_match_store.dart';
 import 'lx_models.dart';
+import 'lx_preview_player.dart';
 import 'widgets/lx_comment_tile.dart';
 
 class LxCommentPage extends StatefulWidget with NamidaRouteWidget {
@@ -30,7 +31,16 @@ class LxCommentPage extends StatefulWidget with NamidaRouteWidget {
   static void scrollActiveToTop() => _activeStates.lastOrNull?._scrollActiveToTop();
 
   static Future<void> openForLxTrack(LxTrack track) => LxCommentPage(target: LxCommentTarget.fromLxTrack(track)).navigate();
-  static Future<void> openForTrack(Track track) => LxCommentPage(target: LxCommentTarget.fromTrack(track)).navigate();
+  static Future<void> openForTrack(Track track) => LxCommentPage(target: _targetForTrack(track)).navigate();
+
+  static LxCommentTarget _targetForTrack(Track track) {
+    if (LxPreviewPlayer.isPreviewPath(track.path)) {
+      final origin = LxPreviewPlayer.inst.trackForPath(track.path);
+      if (origin != null) return LxCommentTarget.fromLxTrack(origin);
+    }
+    final ext = track.toTrackExt();
+    return LxCommentTarget(title: ext.title, artist: ext.displayArtist(), album: ext.originalAlbum, durationMs: ext.durationMS, localPath: track.path);
+  }
 
   @override
   RouteType get route => RouteType.YOUTUBE_HOME_SECTION;
@@ -438,7 +448,7 @@ class _LxCommentPageState extends State<LxCommentPage> with SingleTickerProvider
   Widget _buildNowPlayingBanner() => Obx((context) {
     final item = Player.inst.currentItem.valueR;
     if (item is! Selectable) return const SizedBox.shrink();
-    final next = LxCommentTarget.fromTrack(item.track);
+    final next = LxCommentPage._targetForTrack(item.track);
     if (_target.isSameSongAs(next)) return const SizedBox.shrink();
     return NamidaInkWell(
       onTap: () => _resolution = _resolve(next),
