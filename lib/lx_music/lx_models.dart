@@ -538,7 +538,8 @@ enum LxDownloadStage {
   resolving('解析直链'),
   downloading('网络下载'),
   verifying('文件头校验'),
-  tagging('标签与入库'),
+  tagging('写入标签'),
+  indexing('曲库入库'),
   completed('已完成'),
   failed('失败'),
   canceled('已取消');
@@ -685,7 +686,7 @@ class LxDownloadTask {
   String labelForStage(LxDownloadStage step) => step == LxDownloadStage.verifying && payload is VideoAudioPayload ? '处理中' : step.label;
 
   bool get canRetry => stage == LxDownloadStage.failed || stage == LxDownloadStage.canceled;
-  bool get canCancel => isActive && stage != LxDownloadStage.tagging;
+  bool get canCancel => isActive && stage != LxDownloadStage.tagging && stage != LxDownloadStage.indexing;
   double? get progress => totalBytes > 0 ? (receivedBytes / totalBytes).clamp(0.0, 1.0).toDouble() : null;
 
   LxDownloadTask copyWith({

@@ -25,7 +25,17 @@ class LxDownloadTaskCard extends StatelessWidget {
     LxDownloadStage.downloading,
     LxDownloadStage.verifying,
     LxDownloadStage.tagging,
+    LxDownloadStage.indexing,
   ];
+
+  String get retryLabel {
+    if (task.stage != LxDownloadStage.failed || task.savedPath == null) return '重试';
+    return switch (task.failedStage) {
+      LxDownloadStage.tagging => '重试写入标签',
+      LxDownloadStage.indexing => '重试曲库入库',
+      _ => '重试',
+    };
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -42,9 +52,10 @@ class LxDownloadTaskCard extends StatelessWidget {
     };
     final savedPath = task.savedPath;
     String? savedPathLabel;
-    if (completed && savedPath != null) {
+    if ((completed || failed) && savedPath != null) {
       final root = p.normalize(p.absolute(manager.resolveEffectiveDownloadDir()));
-      savedPathLabel = p.isWithin(root, savedPath) ? p.relative(savedPath, from: root) : p.basename(savedPath);
+      final relativePath = p.isWithin(root, savedPath) ? p.relative(savedPath, from: root) : p.basename(savedPath);
+      savedPathLabel = failed ? '音频已保存：$relativePath' : relativePath;
     }
     final errorMessage = task.errorMessage;
     final indexedTrack = task.indexedTrack;
@@ -178,7 +189,7 @@ class LxDownloadTaskCard extends StatelessWidget {
                     colors: NamidaButtonColors.dimmed,
                     onTap: () => manager.cancel(task.id),
                   ),
-                if (task.canRetry) NamidaButton(text: '重试', icon: Broken.refresh, dense: true, onTap: () => manager.retry(task.id)),
+                if (task.canRetry) NamidaButton(text: retryLabel, icon: Broken.refresh, dense: true, onTap: () => manager.retry(task.id)),
                 if (completed && indexedTrack != null && play != null)
                   NamidaButton(text: '立即播放', icon: Broken.play, dense: true, colors: NamidaButtonColors.saturated, onTap: () => play(indexedTrack)),
                 if (completed && indexedTrack != null && locate != null)
@@ -239,6 +250,8 @@ class LxDownloadTaskCard extends StatelessWidget {
             style: NText(.small, size: .s10, weight: current ? FontWeight.w700 : null),
             color: current ? NColors.fixed(accent) : NColors.textSmall,
             textAlign: TextAlign.center,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
           ),
         ],
       ),
