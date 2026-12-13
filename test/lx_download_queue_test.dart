@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:path/path.dart' as p;
 
+import 'package:eclogae/class/track.dart';
 import 'package:eclogae/controller/indexer_controller.dart';
 import 'package:eclogae/core/constants.dart';
 import 'package:eclogae/lx_music/download_meta_resolver.dart';
