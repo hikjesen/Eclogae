@@ -1,12 +1,12 @@
-# Eclogae（原 Namida「在线曲库 & 悬浮歌词」）项目交接文档（Issue #3 稳定性收口待真机验收）
+# Eclogae（原 Namida「在线曲库 & 悬浮歌词」）项目交接文档（Issue #3 稳定性收口已合入 `main`）
 
 > **更新时间**：2026-12-13
 >
-> **当前分支**：`feat/issue3-hardening`（基于 `main` `a6a4e175` 推进，已同步至 `origin/feat/issue3-hardening`，**待真机安装验收后合入 `main`**）
+> **当前分支**：`main`（已通过 fast-forward 合并 `feat/issue3-hardening`，并同步至 `origin/main`，功能分支已清理）
 >
-> **当前状态**：✅ **Issue #3 稳定性与可复现性收口全部编码、审阅与云端 CI 全绿通过**（最终构建 Run [49121857753](https://github.com/hikjesen/Eclogae/actions/runs/49121857753)，`check` `2m32s` + `build_android_arm64` `9m50s`：`node smoke_test.mjs --offline` 5/5 fixture 通过、`dart analyze` 0 报错、纯 Dart 断言测试 `lx_track_matching_test.dart` 通过、**100/100 定向单测通过**、**7/7 `packages_compat` 独立单测通过**，ARM64 APK `eclogae-arm64-apk` = `68,835,570 bytes`）。按用户决策跳过原 P0-2（跨曲无缝播放与交叉淡化）。
+> **当前状态**：✅ **Stage 0 ~ Stage 9 + Issue #3 稳定性与可复现性收口全部完成并合入 `main`**（最终构建 Run [49121857753](https://github.com/hikjesen/Eclogae/actions/runs/49121857753)，`check` `2m32s` + `build_android_arm64` `9m50s`：`node smoke_test.mjs --offline` 5/5 fixture 通过、`dart analyze` 0 报错、纯 Dart 断言测试 `lx_track_matching_test.dart` 通过、**100/100 定向单测通过**、**7/7 `packages_compat` 独立单测通过**，ARM64 APK `eclogae-arm64-apk` = `68,835,570 bytes`）。按用户决策跳过原 P0-2（跨曲无缝播放与交叉淡化）。
 >
-> **下次会话起点**：真机覆盖安装 Run `49121857753` 产出的 `eclogae-arm64-apk` 验收后，将 `feat/issue3-hardening` fast-forward 合并进 `main` 并关闭或回复 Issue #3；若真机发现任何问题，直接在本分支修复。
+> **下次会话起点**：当前仓库处于干净的 `main` 基线，无遗留待修缺陷；直接按新需求或 **第 7 节** 远期规划切新分支开工即可。
 
 ---
 
@@ -63,7 +63,7 @@
 | **Stage 8（视频链接提取音频）** | `main` (`817b50e7`) | [47501631776](https://github.com/hikjesen/Eclogae/actions/runs/47501631776) (`2m31s` + `15m46s`) | `69,906,494 bytes` (`66.67 MB`) | ✅ `junkfood02:youtubedl-android:0.18.1` + QuickJS + FFI FFmpeg 无损重封装与 1:1 封面裁剪、双轨统一队列（42/42 单测通过） |
 | **Stage 9（专辑/进阶下载/悬浮歌词自动隐藏/双槽位）** | `main` (`db8c2bf7`..`c5213282`) | [48720306838](https://github.com/hikjesen/Eclogae/actions/runs/48720306838) (`3m02s` + `15m08s`) | `68,823,323 bytes` (zip) | ✅ 五平台专辑详情与候选搜索、歌单默认曲目号、下载前进阶设置、悬浮歌词无变化自动隐藏与纯音乐过滤、恢复播放位置双槽位（79/79 单测通过） |
 | **Stage 9 真机反馈精修 & SDK 搜索修复** | `main` (`100dc540`..`a8ac9012`) | [48731594400](https://github.com/hikjesen/Eclogae/actions/runs/48731594400) (`2m59s` + `15m02s`) | `68,826,537 bytes` (zip) | ✅ 网易云单曲搜索切回 HTTPS `/api/cloudsearch/pc` + 空歌单搜索判空修复、QQ 歌单搜索迁至现代 HTTPS `signRequest` (`search_type: 3`)、详情页 4 按钮与多选栏单排收口、进阶设置「仅更改文件夹名」默认关闭（普通歌单直下仍保留原专辑标签）；**80/80 单测通过**，真机验收通过并合入 `main` |
-| **Issue #3 稳定性与可复现性收口** | `feat/issue3-hardening` (`aa49b5ba`..`27c665da`) | [49121857753](https://github.com/hikjesen/Eclogae/actions/runs/49121857753) (`2m32s` + `9m50s`) | `68,835,570 bytes` (zip) | ⏳ CI 全绿待真机验收：锁定子模块与全部 46 个 Git 依赖 SHA（含 `packages_compat` 与传递 overrides）、QQ 专辑 > 500 首分页修复 + 停滞保护、写标/入库失败分阶段断点重试、试听跨目录去歧义 + 换源版本词过滤 + 解除模型循环依赖、在线曲库/评论匹配/悬浮歌词白名单备份恢复；**SDK 5/5 离线 + 纯 Dart 断言 + 100/100 定向单测 + 7/7 compat 单测全过** |
+| **Issue #3 稳定性与可复现性收口** | `main` (`aa49b5ba`..`27c665da`) | [49121857753](https://github.com/hikjesen/Eclogae/actions/runs/49121857753) (`2m32s` + `9m50s`) | `68,835,570 bytes` (zip) | ✅ 已合入 `main`：锁定子模块与全部 46 个 Git 依赖 SHA（含 `packages_compat` 与传递 overrides）、QQ 专辑 > 500 首分页修复 + 停滞保护、写标/入库失败分阶段断点重试、试听跨目录去歧义 + 换源版本词过滤 + 解除模型循环依赖、在线曲库/评论匹配/悬浮歌词白名单备份恢复；**SDK 5/5 离线 + 纯 Dart 断言 + 100/100 定向单测 + 7/7 compat 单测全过** |
 
 - **固定签名与 CI**：[.github/workflows/android-eclogae-build.yml](../.github/workflows/android-eclogae-build.yml) 已拆为快速 `check` job（Node 22 离线 SDK 测试 + `dart analyze` + 纯 Dart 断言测试 + 11 组 Flutter 定向单测 + 2 组 `packages_compat` 独立单测，约 2.5 分钟）和 `build_android_arm64`（`needs: check`，约 10 分钟）。所有 `com.wander.eclogae` Release APK 均可直接覆盖安装保留数据。
 
@@ -99,7 +99,7 @@
    - `tools/lx_music_sdk/build.mjs`：网易云 EAPI 升级 `https://interface.music.163.com/eapi/batch`；单曲搜索切回 `/api/cloudsearch/pc` 修复无登录 `/api/search/song/list/page` 稳定返回 `code 400` 的 `try max num` 报错；网易云歌单搜索补齐 `body.result?.playlists || []` 判空修复 0 结果崩溃。
    - `tools/lx_music_sdk/txSonglistSearch.js` + `entry.js`：QQ 歌单搜索从老旧明文 `c.y.qq.com/soso/fcgi-bin/client_music_search_songlist` 迁至现代 HTTPS 签名接口 `signRequest` + `DoSearchForQQMusicDesktop`（`search_type: 3`），彻底消除移动端风控 `max retry`。
 
-### 5.3 Issue #3 稳定性与可复现性收口（`feat/issue3-hardening`）
+### 5.3 Issue #3 稳定性与可复现性收口（已合入 `main`）
 1. **构建基线完全锁定**（`aa49b5ba`、`054af728`）：
    - `external/party_relay` 子模块显式锚定至 `f89c858220b9c03fa8f7412f521ec0d885c2cc53`，移除 CI 两处 `git submodule update --remote`（实测 `check` 与 `build_android_arm64` 均检出同一 SHA）。
    - 根 `pubspec.yaml` 全部 46 个 Git 依赖（含 `dart_lrc` 锚定到上次绿灯构建的 `3d6ce9f1`）及 3 个 `packages_compat/*/pubspec.yaml` 全部锁定 40 位精确 `ref`，并补齐 4 处传递 Git 依赖 `dependency_overrides`（`dart_extensions`、`nampack`、`ffmpeg_kit_extended_flutter`、`super_clipboard`）。
