@@ -8,6 +8,7 @@ import 'dart:ui';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart' show FrameCallback;
 
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_native_splash/flutter_native_splash.dart';
@@ -86,6 +87,8 @@ import 'package:eclogae/main_page_wrapper.dart';
 import 'package:eclogae/packages/scroll_physics_modified.dart';
 import 'package:eclogae/ui/dialogs/common_dialogs.dart';
 import 'package:eclogae/ui/dialogs/general_popup_dialog.dart';
+import 'package:eclogae/ui/opening/opening_sequence.dart';
+import 'package:eclogae/ui/opening/opening_style.dart';
 import 'package:eclogae/ui/pages/onboarding.dart';
 import 'package:eclogae/ui/widgets/animated_widgets.dart';
 import 'package:eclogae/ui/widgets/custom_widgets.dart';
@@ -130,7 +133,7 @@ void main(List<String> args) {
   );
 }
 
-Future<bool> _mainAppInitialization() async {
+Future<bool> _mainAppInitialization(VoidCallback onSettingsReady) async {
   List<String>? args;
 
   /// if `true`:
@@ -259,6 +262,7 @@ Future<bool> _mainAppInitialization() async {
     NetworkProxyController.inst.init();
     NamidaStorage.inst.initPickedDirectories().ignoreError();
     Language.initialize(); // should be done as early as possible
+    onSettingsReady();
     TrackTileManager.initialize();
     ShortcutsController.instance?.initUserShortcutsFromSettings();
     NamidaEffects.refreshSeason();
@@ -596,6 +600,26 @@ class Namida extends StatefulWidget {
   @override
   State<Namida> createState() => _NamidaState();
 
+  // Opening frames can be drawn before the navigator and miniplayer exist.
+  static List<FrameCallback>? _pendingAppFrameCallbacks = [];
+
+  static void afterAppFrame(FrameCallback callback) {
+    final pending = _pendingAppFrameCallbacks;
+    if (pending != null) {
+      pending.add(callback);
+    } else {
+      WidgetsBinding.instance.addPostFrameCallback(callback);
+    }
+  }
+
+  static void _appWillMount() {
+    final callbacks = _pendingAppFrameCallbacks!;
+    _pendingAppFrameCallbacks = null;
+    for (final callback in callbacks) {
+      WidgetsBinding.instance.addPostFrameCallback(callback);
+    }
+  }
+
   static bool _isExiting = false;
 
   /// macos asks before quitting (cmd+q, the dock & menu bar quit, logging out), and again from [disposeAllResourcesAndExit] itself.
@@ -714,7 +738,10 @@ class _NamidaState extends State<Namida> {
     ),
   );
 
-  bool? _shouldShowOnBoarding;
+  Widget? _application;
+  OpeningStyle? _openingStyle;
+  bool _openingFinished = false;
+  AppLifecycleListener? _openingLifecycle;
 
   static const _timeAwareRecheckInterval = Duration(hours: 24);
   late DateTime _lastTimeAwareRecheck;
@@ -727,10 +754,11 @@ class _NamidaState extends State<Namida> {
   }
 
   Future<void> _initStuff() async {
-    final shouldShowOnBoarding = await _mainAppInitialization();
-    setState(() => _shouldShowOnBoarding = shouldShowOnBoarding);
+    final shouldShowOnBoarding = await _mainAppInitialization(_beginOpening);
+    setState(() => _application = _buildApplication(shouldShowOnBoarding));
+    Namida._appWillMount();
 
-    FlutterNativeSplash.remove();
+    if (_openingStyle == null) FlutterNativeSplash.remove();
 
     final windowController = WindowController.instance;
     if (windowController != null) {
@@ -766,8 +794,47 @@ class _NamidaState extends State<Namida> {
     NamidaChannel.inst.addOnResume(_recheckTimeAwareEssentialsIfDue);
   }
 
+  void _beginOpening() {
+    if (!Platform.isAndroid || kScreenshotsMode) return;
+    final binding = WidgetsBinding.instance;
+    final style = settings.extra.openingStyle.value;
+    final lifecycle = binding.lifecycleState;
+    // An engine woken for background playback need not have a Flutter activity.
+    // The native splash can also leave a foreground activity temporarily inactive.
+    if (style == OpeningStyle.off ||
+        binding.disableAnimations ||
+        NamidaChannel.inst.isInPip.value ||
+        (lifecycle != AppLifecycleState.resumed && lifecycle != AppLifecycleState.inactive)) {
+      return;
+    }
+
+    setState(() => _openingStyle = style);
+    _openingLifecycle = AppLifecycleListener(onHide: _finishOpening, onDetach: _finishOpening);
+    NamidaChannel.inst.isInPip.addListener(_checkOpeningPip);
+    FlutterNativeSplash.remove();
+  }
+
+  void _checkOpeningPip() {
+    if (NamidaChannel.inst.isInPip.value) _finishOpening();
+  }
+
+  void _finishOpening() {
+    if (_openingFinished) return;
+    setState(() => _openingFinished = true);
+    _stopOpeningObservers();
+  }
+
+  void _stopOpeningObservers() {
+    final lifecycle = _openingLifecycle;
+    if (lifecycle == null) return;
+    lifecycle.dispose();
+    _openingLifecycle = null;
+    NamidaChannel.inst.isInPip.removeListener(_checkOpeningPip);
+  }
+
   @override
   void dispose() {
+    _stopOpeningObservers();
     _timeAwareRecheckTimer?.cancel();
     NamidaChannel.inst.removeOnResume(_recheckTimeAwareEssentialsIfDue);
     super.dispose();
@@ -793,9 +860,33 @@ class _NamidaState extends State<Namida> {
 
   @override
   Widget build(BuildContext context) {
-    final shouldShowOnBoarding = _shouldShowOnBoarding;
-    if (shouldShowOnBoarding == null) return const SizedBox();
+    final application = _application;
+    final openingStyle = _openingStyle;
+    if (openingStyle == null) return application ?? const SizedBox();
 
+    // Keep the same application subtree when the opening goes away. If playback
+    // initialization is still running, the completed opening holds its final pose.
+    return Stack(
+      fit: StackFit.expand,
+      alignment: Alignment.topLeft,
+      children: [
+        application ?? const SizedBox(),
+        if (!_openingFinished || application == null)
+          Positioned.fill(
+            child: BlockSemantics(
+              child: OpeningSequence(
+                style: openingStyle,
+                onFinished: _finishOpening,
+                reduceMotion: _openingFinished,
+                dismissLabel: lang.openingDismiss,
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildApplication(bool shouldShowOnBoarding) {
     final shouldAddEdgeAbsorbers = Namida.shouldAddEdgeAbsorbers;
     final mainPageWrapper = shouldShowOnBoarding ? const FirstRunConfigureScreen() : const MainPageWrapper();
     Widget finalApp = Directionality(
@@ -1023,7 +1114,7 @@ class NamidaReceiveIntentManager {
         if (PartyController.parseInvite(link) != null) return;
       }
     }
-    WidgetsBinding.instance.addPostFrameCallback((timeStamp) async {
+    Namida.afterAppFrame((timeStamp) async {
       if (files.isNotEmpty) {
         final paths = <String>[];
         final m3uPaths = <String>{};
@@ -1188,7 +1279,7 @@ class NamidaReceiveIntentManager {
   }
 
   static void showErrorPlayingFileSnackbar({String? error}) {
-    WidgetsBinding.instance.addPostFrameCallback((_) {
+    Namida.afterAppFrame((_) {
       final errorMessage = error != null ? '($error)' : '';
       snackyy(title: lang.error, message: '${lang.couldntPlayFile} $errorMessage');
     });

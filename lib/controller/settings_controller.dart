@@ -29,6 +29,7 @@ import 'package:eclogae/core/constants.dart';
 import 'package:eclogae/core/enums.dart';
 import 'package:eclogae/core/extensions.dart';
 import 'package:eclogae/core/utils.dart';
+import 'package:eclogae/ui/opening/opening_style.dart';
 import 'package:eclogae/youtube/class/return_youtube_dislike.dart';
 import 'package:eclogae/youtube/class/sponsorblock.dart';
 import 'package:eclogae/youtube/controller/youtube_account_controller.dart';
